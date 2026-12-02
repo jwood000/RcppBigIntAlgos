@@ -1,0 +1,236 @@
+# Deferred investigations and development backlog
+
+Recorded December 1, 2026. The initial review used commit
+`8765554ec8c11ce4a515d00f93523a78b98b99ca`; the local perfect-power fix and its
+regression tests are recorded separately below. Entries are ordered by
+correctness impact, then by the groundwork needed for SIQS.
+
+These are local development records. Add GitHub issue and pull-request links
+when available, and update the status after review, merge, or release. A local
+fix is not a claim that a released package contains it. Validation commands
+belong in [testing.md](testing.md).
+
+## Perfect-power multiplicities in extended Pollard rho
+
+Status: Implemented and tested locally on `perfect-powers`; not yet merged or released
+Priority: High
+Evidence: Public API reproduction and a failing-before/passing-after regression
+
+The extended call to `PollardRhoWithConstraint()` in
+[PrimeFactorUtils.cpp](../../src/PrimeFactorUtils.cpp) passed a multiplier of
+`1` after `GetPower()` had reduced the remaining number to its base. The
+reported square consequently returned `p, q` instead of `p, p, q, q`:
+
+```r
+library(RcppBigIntAlgos)
+library(gmp)
+p <- as.bigz("100000000003")
+q <- as.bigz("100000000000000000000000000000000000000000000000000000000000000049")
+n <- (p * q)^2
+f <- primeFactorizeBig(n)
+prod(f) == n
+# FALSE before the fix; TRUE with the local fix
+```
+
+The maintainer changed only the extended call's final argument to `myPow`.
+The first rho call still correctly uses `1`: it runs before perfect-power
+extraction and counts repeated factors directly from the unreduced cofactor.
+
+Ten expectations in
+[testPrimeFactorizeBig.R](../../tests/testthat/testPrimeFactorizeBig.R)
+cover powers `1`, `2`, `3`, and `6`, plus small factors removed before power
+extraction. They check exact factors and reconstruction of the input. The
+pre-fix build fails eight expectations; the two exponent-one controls pass.
+A fresh build with the fix passes all 65 expectations across 11 test blocks,
+with no failures, errors, or warnings, using R 4.6.1 / Apple Clang 17 on
+macOS arm64. This was a build and test-suite run, not a full `R CMD check`,
+cross-platform check, or sanitizer package run.
+
+Next step: Review the focused change and tests, then record the merge/release
+reference here.
+
+## Negative one crashes divisor generation
+
+Status: Open
+Priority: High
+Evidence: Public API reproduction in a separate R process
+
+`divisorsBig(-1)` terminates R with a segmentation fault. The expected result
+is a `bigz` vector containing `-1, 1`, consistent with other negative inputs.
+The following command reproduced the crash on the review baseline; run it in
+a separate process until the fix is present:
+
+```sh
+Rscript --vanilla -e 'library(RcppBigIntAlgos); print(divisorsBig(-1))'
+```
+
+`FactorNum()` in [DivisorsUtils.cpp](../../src/DivisorsUtils.cpp) special-cases
+positive one before normalizing the sign. Negative one then produces empty
+factor arrays, which reach `QuickSort()` and `lengths[0]`.
+
+Next step: Handle `abs(val) == 1` with sign-aware output before sorting.
+Cover numeric, integer, character, and `bigz` inputs, vector/named-list use,
+and the existing positive-one and zero behavior.
+
+## Constrained Pollard rho can discard unfinished cofactors
+
+Status: Open
+Priority: High
+Evidence: Native helper reproduction; no public API reproduction established
+
+`PollardRhoWithConstraint()` in
+[PrimeFactorUtils.cpp](../../src/PrimeFactorUtils.cpp) divides a composite
+factor `t` out of `n` before recursively factoring `t`. If recursion exhausts
+its budget with `t > 1`, that unfinished cofactor is not retained by the caller.
+
+A standalone harness using the helper copied verbatim from the baseline ran:
+
+```cpp
+mpz_class n = 12;
+std::vector<mpz_class> factors;
+std::vector<std::size_t> lengths;
+PollardRhoWithConstraint(n, 1, factors, lengths, 1, 1);
+```
+
+It returned residual `n = 1`, factors `[3]`, and multiplicities `[1]`. The
+factor `4` was lost. This deliberately small-budget helper case is not a
+public API reproducer: the R entry point removes small factors first and
+uses a larger rho budget.
+
+Next step: Preserve unfinished recursive cofactors while keeping work bounded.
+Test exits before a split, inside recursion, and after partial progress. For
+multiplier `1`, emitted factors and residuals must reconstruct the original
+input; separately verify exponent propagation for larger multipliers. Keep
+this fix separate from the already identified extended-call multiplier bug.
+
+## Scalar integer and logical missing values are factored
+
+Status: Open
+Priority: High
+Evidence: Public API reproduction
+
+On the baseline, these calls return `-1` followed by 31 copies of `2`:
+
+```r
+RcppBigIntAlgos::primeFactorizeBig(NA_integer_)
+RcppBigIntAlgos::primeFactorizeBig(NA)
+```
+
+Scalar `NA_real_` and a vector containing `NA_integer_` correctly raise
+missing-input errors. `convertMpzClass()` in
+[GmpConvert.cpp](../../src/GmpConvert.cpp) assigns `Rf_asReal(input)` to an
+`int` before calling `ISNAN()`, losing the check and introducing an invalid
+NaN-to-integer conversion. The original integer sentinel reaches factoring.
+
+Next step: Check `intInput == NA_INTEGER` in the integer/logical branch.
+Verify consistent rejection by `primeFactorizeBig()`, `quadraticSieve()`, and
+`divisorsBig()`, while preserving valid scalar and vector behavior.
+
+## GMP allocations leak during divisor generation
+
+Status: Open
+Priority: High
+Evidence: Source inspection; no full-package leak-checker measurement yet
+
+`FactorNum()` in [DivisorsUtils.cpp](../../src/DivisorsUtils.cpp) uses
+`std::unique_ptr<mpz_t[]>`, initializes its elements, and returns without
+calling `mpz_clear()` on them. Deleting the array frees its storage, not each
+GMP integer's limbs. The `myPow` and negative-branch `myNegative` temporaries
+also lack matching clears.
+
+Next step: Use `std::vector<mpz_class>` and `mpz_class` temporaries so normal
+returns and exceptions release the allocations. Preserve index-based sorting
+and output order. Verify repeated positive/negative calls with a leak checker
+or allocation accounting, and compare the large-divisor benchmark before and
+after the ownership change.
+
+## Parallel polynomial scheduling estimates work after completion
+
+Status: Open
+Priority: Medium
+Evidence: Isolated arithmetic reproduction under Clang's float-cast-overflow sanitizer
+
+`SetThreadsPolys()` in [Polynomial.cpp](../../src/Polynomial.cpp) is called
+after merging a batch, before rechecking whether enough relations have been
+collected. For `currLim = 2010`, `SaPThresh = 2000`, and `nPolys = 1000`, its
+remaining-work estimate is approximately `-3.65559`. Converting that value
+to `std::size_t` is undefined; the isolated sanitizer check reported it.
+This was not a full-package sanitizer run or an observed user-facing crash.
+
+Next step: Handle a reached/exceeded target before estimating remaining work.
+Keep the result consistent with subsequent serial collection and solution
+search. Check values below, at, and above the target, including a large
+overshoot; avoid invalid logarithms and negative/NaN conversions. Remaining
+work should produce a bounded batch or an explicit serial fallback.
+
+## Relation storage retains unused polynomials and zero-parity columns
+
+Status: Planned; structural improvement before SIQS
+Priority: Foundational
+Evidence: Source inspection; performance gains have not been measured
+
+`GetNPrimes()` and `FactorSerial()` in
+[Polynomial.cpp](../../src/Polynomial.cpp) retain one GMP integer for every
+attempted polynomial, even if it produces no relation. `GetSolution()` builds
+dense exponent columns for polynomial primes and paired cofactors whose
+exponents are always even. [SolutionSearch.cpp](../../src/SolutionSearch.cpp)
+then discards those zero-parity columns when building the GF(2) matrix.
+
+Proposed representation: retain `X`, a known square multiplier `S`, sign,
+and sparse full factor-base exponents, with the invariant:
+
+```text
+X^2 == S^2 * (-1)^sign * product(p_i^e_i)  (mod N)
+```
+
+For current MPQS, `A = q^2` gives `S = q` for a smooth relation. A pair of
+partials sharing cofactor `L` contributes `S = q1*q2*L`. Unmatched partials
+still need their residual cofactors. Full exponents remain necessary for
+square-root reconstruction; their parities alone suffice for linear algebra.
+
+Next step: Establish fixed-input stage timings and memory measurements, then
+refactor while keeping MPQS operational. Check smooth, negative, and paired
+relations, including pairs merged across workers. Verify reconstruction and
+multiplicities in serial/parallel modes. No permanent GMP entry should remain
+solely because an unsuccessful polynomial was attempted. This is the proposed
+SIQS implementation's structural prerequisite; the correctness fixes above
+provide a more trustworthy validation baseline rather than dependencies of
+the representation itself.
+
+## SIQS polynomial families and incremental roots
+
+Status: Planned research and implementation
+Priority: Follow-on to the relation-storage work
+Evidence: Existing MPQS integration points and reference implementations
+
+[MultiPoly.cpp](../../src/MultiPoly.cpp) currently chooses `A = q^2` and
+initializes roots for every polynomial. SIQS can share setup across a family
+with squarefree `A`, related `B` values, and incremental root updates.
+The achievable speedup needs measurement.
+
+Start with a serial family generator. Choose distinct factor-base primes
+whose product `A` is near `sqrt(2*N)/M` for interval `[-M, M]`; construct CRT
+components of `B` and `C = (B^2-N)/A`. Enumerate sign choices up to global
+sign with Gray-code updates. Keep polynomial roots separate from mutable
+segmented-sieve offsets.
+
+For `Q(x) = A*x^2 + 2*B*x + C`, verify:
+
+```text
+B^2 == N  (mod A)
+(A*x+B)^2 - N == A*Q(x)
+```
+
+Each prime in squarefree `A` contributes once to the relation exponents,
+including parity. Handle primes dividing `A` explicitly: current root setup
+assumes `A` is invertible modulo every factor-base prime. Preserve appropriate
+handling for `2`.
+
+Next step: Complete the relation refactor, compare updated roots against full
+recomputation/direct evaluation, and check emitted relations and final factor
+multiplicities. Compare serial SIQS against MPQS before parallelizing families.
+Keep double-large-prime cycles, bucket sieving, and replacement linear algebra
+as separate studies so the first performance comparison isolates SIQS.
+
+References: [Msieve polynomial generation](https://github.com/radii/msieve/blob/master/mpqs/poly.c)
+and [FLINT SIQS interfaces](https://flintlib.org/doc/qsieve/index.html).
