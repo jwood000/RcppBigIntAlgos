@@ -26,6 +26,34 @@ test_that("primeFactorizeBig generates correct numbers", {
     )
 })
 
+test_that("primeFactorizeBig preserves multiplicities in extended Pollard rho", {
+    ## This base survives the initial rho budget and is large enough to
+    ## trigger extended rho after perfect-power extraction.
+    primes <- as.bigz(c(
+        "100000000003",
+        "100000000000000000000000000000000000000000000000000000000000000049"
+    ))
+    base <- prod(primes)
+
+    for (power in c(1L, 2L, 3L, 6L)) {
+        n <- base^power
+        factors <- primeFactorizeBig(n)
+        expected <- rep(primes, each = power)
+        info <- paste("power =", power)
+
+        expect_equal(factors, expected, info = info)
+        expect_true(prod(factors) == n, info = info)
+    }
+
+    ## Factors removed before power extraction keep their own multiplicities.
+    smallFactors <- as.bigz(c(2, 2, 2, 3, 3))
+    n <- prod(smallFactors) * base^3L
+    factors <- primeFactorizeBig(n)
+
+    expect_equal(factors, c(smallFactors, rep(primes, each = 3L)))
+    expect_true(prod(factors) == n)
+})
+
 test_that("primeFactorizeBig generates correct numbers with elliptic curve", {
     capture.output(test1 <- nextprime(urand.bigz(10, 40, 123)),
                    file = nullfile())
