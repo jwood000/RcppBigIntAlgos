@@ -12,8 +12,7 @@ that users can observe; retain investigation evidence in these development notes
   native function's interface changes. A version-string update alone does not
   require wrapper regeneration.
 - Review [inst/CITATION](../../inst/CITATION). It reads the package title and
-  version from `meta`; its year is currently `2023` and must be updated to the
-  release year for the next release.
+  version from `meta`; confirm that its year matches the release being prepared.
 - Check that the citation author, package URL, title, and version describe the
   release being prepared.
 
