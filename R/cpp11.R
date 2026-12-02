@@ -11,3 +11,7 @@ cpp11GetNumThreads <- function() {
 PrimeFactorization <- function(Rv, RNamed, RShowStats, RSkipExtPR, RSkipECM, RNumThreads, maxThreads) {
   .Call(`_RcppBigIntAlgos_PrimeFactorization`, Rv, RNamed, RShowStats, RSkipExtPR, RSkipECM, RNumThreads, maxThreads)
 }
+
+linked_version <- function() {
+  .Call(`_RcppBigIntAlgos_linked_version`)
+}

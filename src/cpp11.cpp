@@ -26,12 +26,20 @@ extern "C" SEXP _RcppBigIntAlgos_PrimeFactorization(SEXP Rv, SEXP RNamed, SEXP R
     return cpp11::as_sexp(PrimeFactorization(cpp11::as_cpp<cpp11::decay_t<SEXP>>(Rv), cpp11::as_cpp<cpp11::decay_t<SEXP>>(RNamed), cpp11::as_cpp<cpp11::decay_t<SEXP>>(RShowStats), cpp11::as_cpp<cpp11::decay_t<SEXP>>(RSkipExtPR), cpp11::as_cpp<cpp11::decay_t<SEXP>>(RSkipECM), cpp11::as_cpp<cpp11::decay_t<SEXP>>(RNumThreads), cpp11::as_cpp<cpp11::decay_t<int>>(maxThreads)));
   END_CPP11
 }
+// version.cpp
+SEXP linked_version();
+extern "C" SEXP _RcppBigIntAlgos_linked_version() {
+  BEGIN_CPP11
+    return cpp11::as_sexp(linked_version());
+  END_CPP11
+}
 
 extern "C" {
 static const R_CallMethodDef CallEntries[] = {
     {"_RcppBigIntAlgos_GetDivisorsC",       (DL_FUNC) &_RcppBigIntAlgos_GetDivisorsC,       7},
     {"_RcppBigIntAlgos_PrimeFactorization", (DL_FUNC) &_RcppBigIntAlgos_PrimeFactorization, 7},
     {"_RcppBigIntAlgos_cpp11GetNumThreads", (DL_FUNC) &_RcppBigIntAlgos_cpp11GetNumThreads, 0},
+    {"_RcppBigIntAlgos_linked_version",     (DL_FUNC) &_RcppBigIntAlgos_linked_version,     0},
     {NULL, NULL, 0}
 };
 }
