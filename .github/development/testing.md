@@ -66,6 +66,46 @@ same archive and temporary directory:
 Record the resulting check status and any unavailable check prerequisites.
 A passing `testthat` suite alone is not a completed `R CMD check`.
 
+## Continuous integration
+
+The [R CMD check workflow](../workflows/R-CMD-check.yml) follows the RcppAlgos
+platform matrix:
+
+| Runner | R versions |
+| --- | --- |
+| `macos-15` | release |
+| `windows-latest` | devel, release |
+| `ubuntu-latest` | devel, release, oldrel-1, oldrel-2, oldrel-3 |
+| `ubuntu-24.04-arm` | release |
+
+On macOS, `r-hub/actions/setup-r-sysreqs@v1` installs the CRAN system-library
+bundle before R setup and package dependency installation. The package needs
+GMP's C++ header, `gmpxx.h`, as well as its C headers and library. The reported
+`macos-latest` installation failure searched `/opt/R/arm64/include` without
+finding that header; installing the native dependency bundle supplies the
+files at the prefix already used by R's toolchain. Installing the R package
+`gmp` alone does not supply those development headers.
+
+The `macos-15` pin follows RcppAlgos's separate workaround for newer Apple
+Clang's `-Wdeprecated-literal-operator` diagnostic. GMP's `gmpxx.h` declares
+`operator"" _mpz`, `operator"" _mpq`, and `operator"" _mpf`, with whitespace
+between the empty string literal and the suffix. The reported warnings name
+those declarations at lines 2163, 2168, and 2175. The non-deprecated spelling
+omits that space, for example `operator""_mpz`. The pin avoids the newer
+compiler diagnostic while retaining the supplied GMP headers. Revisit the pin
+when the newer runner's bundled headers compile cleanly. Installing the native
+dependency bundle addresses the missing-header failure independently of this
+warning workaround.
+
+The [coverage workflow](../workflows/test-coverage.yml) uses Ubuntu, with
+`setup-r-dependencies` managing native/R dependencies and caching. It retains
+coverage installation output and uploads diagnostic artifacts on failure.
+Both workflows continue to run on pushes and pull requests.
+
+After workflow changes, confirm package installation and checks on the hosted
+macOS runner and each added matrix row. Local YAML and script checks do not
+establish that those hosted runs passed.
+
 ## Factorization regression checks
 
 Use exact inputs, such as decimal strings converted with `gmp::as.bigz()`.
