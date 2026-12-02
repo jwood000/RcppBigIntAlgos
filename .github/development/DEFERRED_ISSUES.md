@@ -1,8 +1,8 @@
 # Deferred investigations and development backlog
 
 Recorded December 1, 2026. The initial review used commit
-`8765554ec8c11ce4a515d00f93523a78b98b99ca`; the local perfect-power fix and its
-regression tests are recorded separately below. Entries are ordered by
+`8765554ec8c11ce4a515d00f93523a78b98b99ca`; subsequent fixes and their
+validation are recorded below. Entries are ordered by
 correctness impact, then by the groundwork needed for SIQS.
 
 These are local development records. Add GitHub issue and pull-request links
@@ -12,7 +12,7 @@ belong in [testing.md](testing.md).
 
 ## Perfect-power multiplicities in extended Pollard rho
 
-Status: Merged in [PR #5](https://github.com/jwood000/RcppBigIntAlgos/pull/5) (`d0384ba`); not yet released
+Status: Resolved in main; merged in [PR #5](https://github.com/jwood000/RcppBigIntAlgos/pull/5) (`d0384ba`); not yet released
 Priority: High
 Evidence: Public API reproduction and a failing-before/passing-after regression
 
@@ -29,7 +29,7 @@ q <- as.bigz("100000000000000000000000000000000000000000000000000000000000000049
 n <- (p * q)^2
 f <- primeFactorizeBig(n)
 prod(f) == n
-# FALSE before the fix; TRUE with the local fix
+# FALSE before the fix; TRUE after the fix
 ```
 
 The maintainer changed only the extended call's final argument to `myPow`.
@@ -50,7 +50,7 @@ Next step: Include the fix in the next release and record its version here.
 
 ## Negative one crashes divisor generation
 
-Status: Implemented and tested locally; not yet merged or released
+Status: Resolved in main; merged in [PR #8](https://github.com/jwood000/RcppBigIntAlgos/pull/8) (`f1d3a56`); not yet released
 Priority: High
 Evidence: Public API reproduction and a failing-before/passing-after regression
 
@@ -64,14 +64,14 @@ a separate process until the fix is present:
 Rscript --vanilla -e 'library(RcppBigIntAlgos); print(divisorsBig(-1))'
 ```
 
-`FactorNum()` in [DivisorsUtils.cpp](../../../src/DivisorsUtils.cpp) previously
+`FactorNum()` in [DivisorsUtils.cpp](../../src/DivisorsUtils.cpp) previously
 special-cased positive one before normalizing the sign. Negative one then
 produced empty factor arrays, which reached `QuickSort()` and `lengths[0]`.
 The fix handles `abs(val) == 1` before factorization and sorting, returning
 `-1, 1` for negative one and preserving the existing result for positive one.
 
 Forty-three new expectations in
-[testDivisorsBig.R](../../../tests/testthat/testDivisorsBig.R) cover numeric,
+[testDivisorsBig.R](../../tests/testthat/testDivisorsBig.R) cover numeric,
 integer, character, and `bigz` inputs; mixed vectors and named lists; options;
 and the existing positive-one and zero behavior. Both the minimal reproducer
 and the new regression tests terminate the old installed build with SIGSEGV
@@ -83,11 +83,11 @@ failures, errors, or warnings, using R 4.6.1 / Apple Clang 17 on macOS arm64.
 was unavailable during the check; installed dependencies were sufficient.
 This does not include hosted CI, `--as-cran`, or sanitizer validation.
 
-Next step: Review and merge the fix, then record its release version here.
+Next step: Include the fix in the next release and record its version here.
 
 ## Malformed bigz payloads bypass input validation
 
-Status: Implemented, reviewed, and tested locally; not yet merged or released
+Status: Resolved in main; merged in [PR #10](https://github.com/jwood000/RcppBigIntAlgos/pull/10) (`cb6c36f`); not yet released
 Priority: High
 Evidence: Public API reproduction, source review, and regression coverage
 Issue: [#9](https://github.com/jwood000/RcppBigIntAlgos/issues/9)
@@ -130,7 +130,7 @@ check; installed dependencies were sufficient.
 No sanitizers were run, and this validation did not include `--as-cran` or
 cross-platform testing.
 
-Next step: Merge the reviewed fix, then record its merge and release here.
+Next step: Include the fix in the next release and record its version here.
 
 ## Constrained Pollard rho can discard unfinished cofactors
 
@@ -165,26 +165,43 @@ this fix separate from the already identified extended-call multiplier bug.
 
 ## Scalar integer and logical missing values are factored
 
-Status: Open
+Status: Implemented and tested locally; not yet merged or released
 Priority: High
-Evidence: Public API reproduction
+Evidence: Public API reproduction and failing-before/passing-after regressions
 
-On the baseline, these calls return `-1` followed by 31 copies of `2`:
+On the review baseline `cb6c36f`, these calls returned `-1` followed by 31
+copies of `2`:
 
 ```r
 RcppBigIntAlgos::primeFactorizeBig(NA_integer_)
 RcppBigIntAlgos::primeFactorizeBig(NA)
 ```
 
-Scalar `NA_real_` and a vector containing `NA_integer_` correctly raise
-missing-input errors. `convertMpzClass()` in
-[GmpConvert.cpp](../../src/GmpConvert.cpp) assigns `Rf_asReal(input)` to an
-`int` before calling `ISNAN()`, losing the check and introducing an invalid
-NaN-to-integer conversion. The original integer sentinel reaches factoring.
+`quadraticSieve()` behaved the same way, while `divisorsBig()` returned the
+64 divisors of `-2147483648`. Scalar `NA_real_` and vectors containing missing
+values already raised missing-input errors. `convertMpzClass()` in
+[GmpConvert.cpp](../../src/GmpConvert.cpp) previously assigned `Rf_asReal(input)`
+to an `int` before calling `ISNAN()`, losing the check and introducing an
+invalid NaN-to-integer conversion. The fix checks `intInput == NA_INTEGER`
+before GMP assignment and removes the unnecessary real conversion.
 
-Next step: Check `intInput == NA_INTEGER` in the integer/logical branch.
-Verify consistent rejection by `primeFactorizeBig()`, `quadraticSieve()`, and
-`divisorsBig()`, while preserving valid scalar and vector behavior.
+Three test blocks with 84 expectations in
+[testMissingInputs.R](../../tests/testthat/testMissingInputs.R) cover both
+scalar missing types across all three functions, existing scalar/vector
+missing-value errors, signed integers including both nonmissing integer
+boundaries, logical inputs, and zero handling. Against the pre-fix build,
+the six scalar integer/logical missing-value expectations fail while the
+78 compatibility expectations pass.
+
+The fixed package passes all 447 expectations across 27 test blocks, with no
+failures, errors, warnings, or skips. A fresh source-archive
+`R CMD check --no-manual` finishes with `Status: OK` using R 4.6.1 on macOS
+arm64. Repository indexes were unavailable; installed dependencies were
+sufficient. The installed package, native library, NEWS, and generated citation
+all report version `1.1.1`. No sanitizers were run; this validation does not
+include `--as-cran` or cross-platform testing.
+
+Next step: Review and merge the fix, then record its merge and release here.
 
 ## GMP allocations leak during divisor generation
 

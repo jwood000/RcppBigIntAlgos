@@ -14,6 +14,10 @@
             inputs, so malformed headers, signs, and truncated payloads produce
             errors before unsafe reads or allocations. Corrected decoding of
             vectors containing leading zero magnitude words.
+            \item Fixed scalar integer and logical \code{NA} inputs being
+            factored as integers. \code{primeFactorizeBig()},
+            \code{quadraticSieve()}, and \code{divisorsBig()} now reject them
+            with the existing missing-input error.
         }
     }
     \subsection{Improvements}{

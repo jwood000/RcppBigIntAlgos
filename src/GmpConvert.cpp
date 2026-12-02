@@ -277,9 +277,8 @@ namespace CppConvert {
             case INTSXP:
             case LGLSXP: {
                 const int intInput = Rf_asInteger(input);
-                const int dblInput = Rf_asReal(input);
 
-                if (ISNAN(dblInput)) {
+                if (intInput == NA_INTEGER) {
                     myError = nameOfObject + " cannot be NA or NaN";
                     foundError = true;
                     break;

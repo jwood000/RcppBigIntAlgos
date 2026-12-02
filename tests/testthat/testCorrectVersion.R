@@ -21,7 +21,7 @@ test_that("a library without version information reports a clear error", {
     check <- getFromNamespace("CheckLinkedVersion", "RcppBigIntAlgos")
     environment(check) <- list2env(list(
         asNamespace = function(pkg) new.env(parent = emptyenv()),
-        getNamespaceVersion = function(ns) "1.1.0"
+        getNamespaceVersion = function(ns) utils::packageVersion("RcppBigIntAlgos")
     ), parent = environment(check))
 
     expect_error(check("RcppBigIntAlgos"),
