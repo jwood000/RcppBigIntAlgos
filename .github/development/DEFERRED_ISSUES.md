@@ -50,12 +50,13 @@ Next step: Include the fix in the next release and record its version here.
 
 ## Negative one crashes divisor generation
 
-Status: Open
+Status: Implemented and tested locally; not yet merged or released
 Priority: High
-Evidence: Public API reproduction in a separate R process
+Evidence: Public API reproduction and a failing-before/passing-after regression
 
-`divisorsBig(-1)` terminates R with a segmentation fault. The expected result
-is a `bigz` vector containing `-1, 1`, consistent with other negative inputs.
+Before the fix, `divisorsBig(-1)` terminates R with a segmentation fault.
+The expected result is a `bigz` vector containing `-1, 1`, consistent with
+other negative inputs.
 The following command reproduced the crash on the review baseline; run it in
 a separate process until the fix is present:
 
@@ -63,13 +64,26 @@ a separate process until the fix is present:
 Rscript --vanilla -e 'library(RcppBigIntAlgos); print(divisorsBig(-1))'
 ```
 
-`FactorNum()` in [DivisorsUtils.cpp](../../src/DivisorsUtils.cpp) special-cases
-positive one before normalizing the sign. Negative one then produces empty
-factor arrays, which reach `QuickSort()` and `lengths[0]`.
+`FactorNum()` in [DivisorsUtils.cpp](../../../src/DivisorsUtils.cpp) previously
+special-cased positive one before normalizing the sign. Negative one then
+produced empty factor arrays, which reached `QuickSort()` and `lengths[0]`.
+The fix handles `abs(val) == 1` before factorization and sorting, returning
+`-1, 1` for negative one and preserving the existing result for positive one.
 
-Next step: Handle `abs(val) == 1` with sign-aware output before sorting.
-Cover numeric, integer, character, and `bigz` inputs, vector/named-list use,
-and the existing positive-one and zero behavior.
+Forty-three new expectations in
+[testDivisorsBig.R](../../../tests/testthat/testDivisorsBig.R) cover numeric,
+integer, character, and `bigz` inputs; mixed vectors and named lists; options;
+and the existing positive-one and zero behavior. Both the minimal reproducer
+and the new regression tests terminate the old installed build with SIGSEGV
+when run in separate R processes.
+
+A clean installation of the fix passes all 114 test expectations with no
+failures, errors, or warnings, using R 4.6.1 / Apple Clang 17 on macOS arm64.
+`R CMD check --no-manual` finishes with `Status: OK`. Repository index access
+was unavailable during the check; installed dependencies were sufficient.
+This does not include hosted CI, `--as-cran`, or sanitizer validation.
+
+Next step: Review and merge the fix, then record its release version here.
 
 ## Constrained Pollard rho can discard unfinished cofactors
 

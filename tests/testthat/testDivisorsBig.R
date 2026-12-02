@@ -25,6 +25,58 @@ test_that("divisorsBig generates correct numbers", {
                  (10^12):(10^12 + 100))
 })
 
+test_that("divisorsBig handles signed units across supported input types", {
+    inputs <- list(
+        numeric = c(-1, 1, 0),
+        integer = c(-1L, 1L, 0L),
+        character = c("-1", "1", "0"),
+        bigz = gmp::as.bigz(c(-1, 1, 0))
+    )
+
+    for (input in inputs) {
+        negative <- divisorsBig(input[1])
+        positive <- divisorsBig(input[2])
+
+        expect_s3_class(negative, "bigz")
+        expect_equal(negative, gmp::as.bigz(c(-1, 1)))
+        expect_s3_class(positive, "bigz")
+        expect_equal(positive, gmp::as.bigz(1))
+        expect_error(divisorsBig(input[3]), "Cannot factorize 0")
+        expect_error(divisorsBig(input), "Cannot factorize 0")
+    }
+})
+
+test_that("divisorsBig preserves signed unit results in vectors and named lists", {
+    values <- c(-6, -1, 1, 6, -1)
+    inputs <- list(values, as.integer(values), as.character(values),
+                   gmp::as.bigz(values))
+    expected <- lapply(list(
+        c(-6, -3, -2, -1, 1, 2, 3, 6),
+        c(-1, 1), 1, c(1, 2, 3, 6), c(-1, 1)
+    ), gmp::as.bigz)
+
+    for (input in inputs) {
+        actual <- divisorsBig(input)
+        expect_equal(actual, expected)
+        expect_true(all(vapply(actual, inherits, logical(1), "bigz")))
+
+        named <- divisorsBig(input, namedList = TRUE)
+        expect_identical(names(named), as.character(values))
+        expect_equal(unname(named), expected)
+    }
+})
+
+test_that("divisorsBig handles negative one with factorization options", {
+    capture.output(result <- divisorsBig(
+        -1, namedList = TRUE, showStats = TRUE,
+        skipPolRho = TRUE, skipECM = TRUE, nThreads = 2L
+    ))
+
+    expect_s3_class(result, "bigz")
+    expect_equal(result, gmp::as.bigz(c(-1, 1)))
+    expect_null(names(result))
+})
+
 test_that("divisorsBig generates correct numbers with multiple threads", {
     capture.output(test1 <- nextprime(urand.bigz(2, 82, 8191)),
                    file = nullfile())
