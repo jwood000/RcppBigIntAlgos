@@ -8,6 +8,8 @@ distributions by the existing `^\.github$` rule in
 | Start here | Purpose |
 | --- | --- |
 | [testing.md](testing.md) | Build an isolated package, run focused or complete tests, and validate factorization regressions |
+| [releases.md](releases.md) | Keep package metadata and NEWS consistent, and reconstruct release history from verified commits |
+| [news-history.md](news-history.md) | Trace NEWS entries to reviewed commit diffs and submission history |
 | [DEFERRED_ISSUES.md](DEFERRED_ISSUES.md) | Reviewed findings, their evidence and disposition, and the proposed groundwork for SIQS |
 
 Public regression tests belong in [tests/testthat](../../tests/testthat).
@@ -32,9 +34,9 @@ for its R interface and GMP for arbitrary-precision arithmetic.
 ## Current direction
 
 The December 2026 review starts with correctness and resource ownership. The
-perfect-power multiplier fix and its regression coverage have been validated
-locally on `perfect-powers`; the backlog records that checkpoint separately
-from the still-open findings.
+perfect-power multiplier fix and its regression coverage were merged in
+[PR #5](https://github.com/jwood000/RcppBigIntAlgos/pull/5). The backlog records
+the validation evidence and distinguishes this merged fix from the open findings.
 
 The next algorithmic work is to measure the existing MPQS stages and simplify
 relation storage. That representation change prepares the collector and solver
