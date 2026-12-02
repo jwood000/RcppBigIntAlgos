@@ -13,8 +13,7 @@ SEXP PrimeFactorization(SEXP Rv, SEXP RNamed, SEXP RShowStats,
 
     switch (TYPEOF(Rv)) {
         case RAWSXP: {
-            const char* raw = (char*)RAW(Rv);
-            vSize = ((int*)raw)[0];
+            vSize = CppConvert::GetBigzSize(Rv, "v");
             break;
         } default: {
             vSize = LENGTH(Rv);
