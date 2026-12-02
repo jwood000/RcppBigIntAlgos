@@ -7,6 +7,9 @@
             \item Fixed lost prime-factor multiplicities after perfect-power reduction
             in extended Pollard rho, which could produce incomplete factorizations in
             \code{primeFactorizeBig()} and missing divisors in \code{divisorsBig()}.
+            \item Fixed a crash when \code{divisorsBig()} receives \code{-1},
+            either alone or in a vector. The divisors of \code{-1} are now
+            correctly returned as \code{-1} and \code{1}.
         }
     }
     \subsection{Improvements}{

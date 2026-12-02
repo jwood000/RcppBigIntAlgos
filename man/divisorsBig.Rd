@@ -30,6 +30,10 @@ See this stackoverflow post for examples and benchmarks : \href{https://stackove
 See \code{\link{quadraticSieve}} for information regarding \code{showStats}.
 }
 \value{
+Divisors are returned in increasing order. Negative inputs include both negative
+and positive divisors; in particular, \code{divisorsBig(-1)} returns the
+\code{bigz} vector \code{c(-1, 1)}.
+
 \itemize{
 \item{Returns an unnamed vector of class bigz if \code{length(v) == 1} regardless of the value of \code{namedList}.}
 \item{If \code{length(v) > 1}, a named/unnamed list of vectors of class bigz will be returned.}

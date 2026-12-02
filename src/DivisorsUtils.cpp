@@ -132,14 +132,23 @@ std::vector<int> myMergeSort(mpz_t *const arr, const std::vector<int> &indPass,
 SEXP FactorNum(mpz_class &val, std::size_t nThreads,
                bool bShowStats, bool bSkipPR, bool bSkipECM) {
 
-    if (cmp(val, 1) == 0) {
+    // Units have no prime factors to sort or expand into divisors.
+    if (mpz_cmpabs_ui(val.get_mpz_t(), 1) == 0) {
+        const int numFacs = (sgn(val) < 0) ? 2 : 1;
         mpz_class mpzOne = 1;
-        cpp11::writable::raws myFacs(intSize * 4);
+        cpp11::writable::raws myFacs(intSize * (1 + 3 * numFacs));
 
         char* r = (char*) (RAW(myFacs));
-        ((int*) (r))[0] = 1;
+        ((int*) (r))[0] = numFacs;
+        std::size_t pos = intSize;
 
-        CppConvert::rawExport(&r[intSize], mpzOne.get_mpz_t(), intSize * 3);
+        if (numFacs == 2) {
+            pos += CppConvert::rawExport(
+                &r[pos], val.get_mpz_t(), intSize * 3
+            );
+        }
+
+        CppConvert::rawExport(&r[pos], mpzOne.get_mpz_t(), intSize * 3);
         Rf_setAttrib(myFacs, R_ClassSymbol, Rf_mkString("bigz"));
         return myFacs;
     } else {
