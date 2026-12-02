@@ -203,8 +203,7 @@ namespace CppConvert {
                                 nameOfObject.c_str());
                 }
 
-                const char* raw = (char*) RAW(input);
-                total = ((int*) raw)[0];
+                total = GetBigzSize(input, nameOfObject);
                 // do not put a break here. Fall to
                 // the next case for complete conversion
             } case STRSXP: {

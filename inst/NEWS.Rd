@@ -10,6 +10,10 @@
             \item Fixed a crash when \code{divisorsBig()} receives \code{-1},
             either alone or in a vector. The divisors of \code{-1} are now
             correctly returned as \code{-1} and \code{1}.
+            \item Added bounds and metadata checks when reading raw \code{bigz}
+            inputs, so malformed headers, signs, and truncated payloads produce
+            errors before unsafe reads or allocations. Corrected decoding of
+            vectors containing leading zero magnitude words.
         }
     }
     \subsection{Improvements}{

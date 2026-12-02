@@ -85,6 +85,53 @@ This does not include hosted CI, `--as-cran`, or sanitizer validation.
 
 Next step: Review and merge the fix, then record its release version here.
 
+## Malformed bigz payloads bypass input validation
+
+Status: Implemented, reviewed, and tested locally; not yet merged or released
+Priority: High
+Evidence: Public API reproduction, source review, and regression coverage
+Issue: [#9](https://github.com/jwood000/RcppBigIntAlgos/issues/9)
+
+The original GMP conversion paths trusted raw headers, signs, and magnitude
+lengths without checking that the required bytes existed. For example, a
+`bigz` payload with sign code `2` was accepted and factored. Vector decoding
+also advanced by the decoded integer's size, causing leading zero magnitude
+words to misalign subsequent elements.
+
+The fix adapts RcppAlgos commit `afb0291` in
+[GmpConvert.cpp](../../src/GmpConvert.cpp). It validates headers and
+element counts before vector allocation, reads metadata with `memcpy`, checks
+sign codes and magnitude bounds before importing, and advances by encoded
+word counts. The factorization and divisor entry points and the standard
+vector converter use the shared header validation.
+
+For compatibility, a sign code of `0` still leaves a nonzero magnitude
+positive; the regression tests make that policy explicit. Public entry points
+dispatch to the scalar converter only for count `1` and always allow negative
+values. Its defensive length rejection and `negPoss == false` branch are
+therefore covered by source review, not by these public-API tests.
+
+Seven new test blocks with 249 expectations in
+[testGmpConvert.R](../../tests/testthat/testGmpConvert.R) cover malformed
+headers, counts, signs, and truncated records; sign-zero compatibility; padded
+encodings, including zero followed by a nonzero value; exact signed large
+integers; names; empty inputs; trailing bytes; and existing `bigz` missing-value
+errors across `primeFactorizeBig()`, `quadraticSieve()`, and `divisorsBig()`.
+The scalar integer/logical missing-value and indeterminate empty-result defects
+below remain separate issues.
+
+The December 2, 2026 review of the local changes on `f1d3a56` found no
+actionable defects against issue #9's acceptance criteria. A clean
+source-archive `R CMD check --no-manual`, including the follow-up edge cases,
+finished with `Status: OK` using R 4.6.1 on macOS arm64. The full test suite
+passed all 363 expectations across 24 test blocks, with no failures, errors,
+warnings, or skipped tests. Repository indexes were unavailable during the
+check; installed dependencies were sufficient.
+No sanitizers were run, and this validation did not include `--as-cran` or
+cross-platform testing.
+
+Next step: Merge the reviewed fix, then record its merge and release here.
+
 ## Constrained Pollard rho can discard unfinished cofactors
 
 Status: Open
@@ -156,6 +203,30 @@ returns and exceptions release the allocations. Preserve index-based sorting
 and output order. Verify repeated positive/negative calls with a leak checker
 or allocation accounting, and compare the large-divisor benchmark before and
 after the ownership change.
+
+## Empty inputs return an uninitialized integer
+
+Status: Open; separate from [issue #9](https://github.com/jwood000/RcppBigIntAlgos/issues/9)
+Priority: Medium
+Evidence: Source inspection and public-API checks of result type and length
+
+When the input has zero elements, both
+[PrimeFactorization.cpp](../../src/PrimeFactorization.cpp) and
+[Divisors.cpp](../../src/Divisors.cpp) return a length-one
+`cpp11::writable::integers` vector without assigning its element. The cpp11
+size constructor allocates integer storage without initializing its contents,
+so `primeFactorizeBig()`, `quadraticSieve()`, and `divisorsBig()` can return an
+indeterminate value for empty numeric or valid empty `bigz` inputs.
+
+Issue #9 explicitly preserves empty-input behavior. Its regression tests
+temporarily check only the existing type and length, without asserting any
+value. Those checks are compatibility coverage for the decoding fix, not the
+intended long-term empty-input contract.
+
+Next step: Define a deterministic empty-input result and implement it in both
+entry points. Update the temporary compatibility assertions and test empty
+numeric, integer, logical, character, and `bigz` inputs across all three
+public functions.
 
 ## Parallel polynomial scheduling estimates work after completion
 

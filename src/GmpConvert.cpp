@@ -1,6 +1,90 @@
 #include "CppConvert/GmpConvert.h"
+#include <cstring>
 
 namespace CppConvert {
+
+    int GetBigzSize(SEXP input, const std::string &nameOfObject) {
+        const R_xlen_t byteLength = Rf_xlength(input);
+        const R_xlen_t wordBytes = sizeof(int);
+
+        if (byteLength < wordBytes) {
+            cpp11::stop("%s has an invalid bigz header", nameOfObject.c_str());
+        }
+
+        int count;
+        std::memcpy(&count, RAW(input), sizeof(count));
+
+        if (count < 0) {
+            cpp11::stop("%s has an invalid bigz header", nameOfObject.c_str());
+        }
+
+        // Even an NA element needs a word-count marker. Check before allocating.
+        if (static_cast<R_xlen_t>(count) >
+            (byteLength - wordBytes) / wordBytes) {
+            cpp11::stop("%s has an invalid bigz payload", nameOfObject.c_str());
+        }
+
+        return count;
+    }
+
+    namespace {
+
+        void DecodeBigz(const char* raw, R_xlen_t byteLength, R_xlen_t &pos,
+                        const std::string &nameOfObject,
+                        const std::string &label,
+                        mpz_class &result, bool negPoss) {
+
+            const R_xlen_t wordBytes = sizeof(int);
+
+            const auto readInt = [&]() -> int {
+                if (pos < 0 || pos > byteLength ||
+                    wordBytes > byteLength - pos) {
+                    cpp11::stop("%s has an invalid bigz payload",
+                                nameOfObject.c_str());
+                }
+
+                int value;
+                std::memcpy(&value, raw + pos, sizeof(value));
+                pos += wordBytes;
+                return value;
+            };
+
+            const int wordCount = readInt();
+
+            // NA records have no sign or magnitude after their marker.
+            if (wordCount <= 0) {
+                cpp11::stop("%s cannot be NA or NaN", label.c_str());
+            }
+
+            const int sign = readInt();
+
+            if (sign < -1 || sign > 1) {
+                cpp11::stop("%s has an invalid bigz payload",
+                            nameOfObject.c_str());
+            }
+
+            const R_xlen_t words = wordCount;
+
+            if (words > (byteLength - pos) / wordBytes) {
+                cpp11::stop("%s has an invalid bigz payload",
+                            nameOfObject.c_str());
+            }
+
+            mpz_import(result.get_mpz_t(), static_cast<std::size_t>(words),
+                       1, sizeof(int), 0, 0, raw + pos);
+
+            // Leading zero words still occupy bytes in the encoded input.
+            pos += words * wordBytes;
+
+            if (sign == -1) {
+                if (!negPoss) {
+                    cpp11::stop("%s must be a positive number", label.c_str());
+                }
+
+                mpz_neg(result.get_mpz_t(), result.get_mpz_t());
+            }
+        }
+    }
 
     void convertMPZVector(SEXP input, std::vector<mpz_class> &myVec,
                           std::size_t vecSize, const std::string &nameOfObject,
@@ -13,37 +97,20 @@ namespace CppConvert {
 
         switch (TYPEOF(input)) {
             case RAWSXP: {
-                // deserialise the vector. first int is the size.
-                const char* raw = (char*) RAW(input);
-                const std::size_t numb = 8 * intSize;
-                int pos = intSize; // position in raw[]. Starting after header.
+                const int count = GetBigzSize(input, nameOfObject);
+
+                if (static_cast<std::size_t>(count) != vecSize) {
+                    cpp11::stop("%s has an invalid bigz header",
+                                nameOfObject.c_str());
+                }
+
+                const char* raw = reinterpret_cast<const char*>(RAW(input));
+                const R_xlen_t byteLength = Rf_xlength(input);
+                R_xlen_t pos = sizeof(int);
 
                 for (std::size_t i = 0; i < vecSize; ++i) {
-                    const int* r = (int*) (&raw[pos]);
-
-                    if (r[0] > 0) {
-                        mpz_import(myVec[i].get_mpz_t(), r[0], 1,
-                                   intSize, 0, 0, (void*) & (r[2]));
-
-                        if(r[1] == -1) {
-                            if (negPoss) {
-                                mpz_neg(myVec[i].get_mpz_t(),
-                                        myVec[i].get_mpz_t());
-                            } else {
-                                myError = suffix + " must be a positive number";
-                                foundError = true;
-                                break;
-                            }
-                        }
-                    } else {
-                        myError = suffix + " cannot be NA or NaN";
-                        foundError = true;
-                        break;
-                    }
-
-                    pos += intSize * (2 + (
-                        mpz_sizeinbase(myVec[i].get_mpz_t(), 2) + numb - 1
-                    ) / numb);
+                    DecodeBigz(raw, byteLength, pos, nameOfObject, suffix,
+                               myVec[i], negPoss);
                 }
 
                 break;
@@ -154,28 +221,15 @@ namespace CppConvert {
 
         switch (TYPEOF(input)) {
             case RAWSXP: {
-                // deserialise the vector. first int is the size.
-                const char* raw = (char*) RAW(input);
-                const int* r = (int*) (&raw[intSize]);
-
-                if (r[0] > 0) {
-                    mpz_import(result.get_mpz_t(), r[0], 1,
-                               intSize, 0, 0, (void*) & (r[2]));
-
-                    if(r[1] == -1) {
-                        if (negPoss) {
-                            mpz_neg(result.get_mpz_t(), result.get_mpz_t());
-                        } else {
-                            myError = nameOfObject + " must be a positive number";
-                            foundError = true;
-                            break;
-                        }
-                    }
-                } else {
-                    myError = nameOfObject + " cannot be NA or NaN";
-                    foundError = true;
-                    break;
+                if (GetBigzSize(input, nameOfObject) != 1) {
+                    cpp11::stop("%s must be of length 1", nameOfObject.c_str());
                 }
+
+                const char* raw = reinterpret_cast<const char*>(RAW(input));
+                R_xlen_t pos = sizeof(int);
+
+                DecodeBigz(raw, Rf_xlength(input), pos,
+                           nameOfObject, nameOfObject, result, negPoss);
 
                 break;
             } case REALSXP: {
