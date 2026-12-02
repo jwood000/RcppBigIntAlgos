@@ -12,7 +12,7 @@ belong in [testing.md](testing.md).
 
 ## Perfect-power multiplicities in extended Pollard rho
 
-Status: Implemented and tested locally on `perfect-powers`; not yet merged or released
+Status: Merged in [PR #5](https://github.com/jwood000/RcppBigIntAlgos/pull/5) (`d0384ba`); not yet released
 Priority: High
 Evidence: Public API reproduction and a failing-before/passing-after regression
 
@@ -46,8 +46,7 @@ with no failures, errors, or warnings, using R 4.6.1 / Apple Clang 17 on
 macOS arm64. This was a build and test-suite run, not a full `R CMD check`,
 cross-platform check, or sanitizer package run.
 
-Next step: Review the focused change and tests, then record the merge/release
-reference here.
+Next step: Include the fix in the next release and record its version here.
 
 ## Negative one crashes divisor generation
 

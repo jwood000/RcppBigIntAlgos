@@ -5,6 +5,7 @@ pkgEnv$nThreads <- NULL
 ## and number of threads on a given machine
 ## when the package is loaded
 .onLoad <- function(libname, pkgname) {
+    CheckLinkedVersion(pkgname)
     tempThreads <- stdThreadMax()
     
     if (is.na(tempThreads)) {

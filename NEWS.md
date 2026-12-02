@@ -1,98 +1,204 @@
-# RcppBigIntAlgos 1.1.1 (unreleased)
+# RcppBigIntAlgos 1.1.1
 
 ## Bug Fixes
 
 * Fixed lost prime-factor multiplicities after perfect-power reduction in extended Pollard rho, which could produce incomplete factorizations in `primeFactorizeBig()` and missing divisors in `divisorsBig()`.
 
+## Improvements
+
+* Added a load-time check that the compiled library version matches the R package version, with reinstall guidance for mismatched installations.
+* Added a package citation, available through `citation("RcppBigIntAlgos")`.
+
+## Other
+
+* Expanded continuous-integration checks across R versions and operating systems, including Linux ARM64, and added installation of the native GMP build dependencies on macOS.
+
 # RcppBigIntAlgos 1.1.0
 
-* Migrated from Rcpp to cpp11
-* Fixed C++ requirements per new CRAN policy
-* Added github actions
-* Dropped RcppThread in favor of the standard library
+## Bug Fixes
+
+* Applied the numeric input limit of `2^53 - 1` to the absolute value of negative inputs as well as to positive inputs. Larger integers must be supplied as character strings or `bigz` values.
+
+## Other
+
+* Migrated the R interface from Rcpp to cpp11 and replaced RcppThread with standard C++ threads for parallel sieving and elliptic-curve factorization.
+* Replaced the bundled, modified GMP C++ header with the system `gmpxx.h`. Source builds now require the GMP C++ headers and a C++14-or-newer toolchain.
+* Moved `gmp` from `Depends` to `Imports`. Loading RcppBigIntAlgos no longer attaches `gmp`; use `gmp::` or load `gmp` explicitly when calling its helpers directly.
+* Replaced Travis CI with GitHub Actions for package checks and test coverage, and updated documentation links and examples.
 
 # RcppBigIntAlgos 1.0.1
 
-* Fixed showStats option for smaller numbers
+## Bug Fixes
+
+* Corrected the formatting and completion of `showStats` output for smaller inputs and factorizations that finish before the quadratic-sieve stage.
+
+## Improvements
+
+* Increased the elliptic-curve search budget for larger inputs before falling back to the quadratic sieve.
 
 # RcppBigIntAlgos 1.0.0
 
-* Added generalized prime factorization function `primeFactorizeBig` which now can utilize the elliptic curve method.
-* Slightly changed the interface to be more consistent.
+This release adds general prime factorization and includes the sieve improvements previously recorded under unreleased version 0.3.5.
 
-# RcppBigIntAlgos 0.3.5 (Never Released)
+## New Features
 
-* Improved divisibility checking and data locality for greater efficiency.
+* Added vectorized `primeFactorizeBig()`, which combines trial division, Pollard's rho, Lenstra's elliptic-curve method, and the quadratic sieve. It returns `bigz` factors for a single input and optionally named lists for multiple inputs.
+* Added parallel elliptic-curve factorization, controlled by `nThreads`, to search for smaller factors of large composite numbers before using the quadratic sieve.
+* Added `showStats`, `skipPolRho`, `skipECM`, and `nThreads` to `divisorsBig()`, giving divisor generation the same factorization controls as `primeFactorizeBig()`.
+
+## Interface Changes
+
+* Removed `skipExtPolRho` from `quadraticSieve()`. This function now skips extended Pollard's rho and elliptic-curve factorization; use `primeFactorizeBig()` with `skipPolRho` and `skipECM` to control those stages. The initial trial division and bounded Pollard's rho pass remain part of `quadraticSieve()`.
+
+## Performance
+
+* Reduced GMP divisibility checks during relation collection by reusing sieve positions to identify which factor-base primes can divide each candidate.
+* Reduced repeated division and modulo operations when advancing sieve positions between segments, and reorganized sieve-index storage for improved data locality.
 
 # RcppBigIntAlgos 0.3.4
 
-* Improved sieving and tuning for greater efficiency.
+## Performance
+
+* Reduced sieve working storage with smaller segments and 16-bit logarithm counters.
+* Specialized marking for large factor-base primes to avoid repeated loop checks within a sieve segment.
+* Replaced GMP modular inversion with integer arithmetic when computing sieve start positions.
+
+## Improvements
+
+* Clarified that interrupting a parallel factorization may take longer while the current batch of polynomials finishes.
 
 # RcppBigIntAlgos 0.3.3
 
-* Now using bitset for more efficient linear algebra.
-* Also fixed additional memory issues. Confirmed fix by running rhub::check_with_sanitizers(), rhub::check_with_valgrind(), as well as running custom docker clang-ASAN.
+Includes the changes prepared for version 0.3.2.
 
-# RcppBigIntAlgos 0.3.2 (Never Released)
+## Bug Fixes
 
-* Fixed ASAN/UBSAN/valgrind issue. See https://github.com/jwood000/RcppBigIntAlgos/issues/1 for more information.
+* Fixed additional invalid memory accesses in matrix reduction and sanitizer-reported problems in parallel solution search ([Issue #1](https://github.com/jwood000/RcppBigIntAlgos/issues/1)).
+
+## Performance
+
+* Packed binary matrix rows into bitsets, reducing matrix storage and allowing elimination to operate on whole groups of bits at once.
+* Reduced unnecessary preallocation of relation storage and retuned factor-base and sieve-interval sizes.
+
+# RcppBigIntAlgos 0.3.2
+
+## Bug Fixes
+
+* Guarded matrix reduction against reading a second row when only one row is available.
+
+## Improvements
+
+* Added matrix dimensions to the linear-algebra progress display when `showStats = TRUE` and clarified the reported MPQS timing.
 
 # RcppBigIntAlgos 0.3.1
 
-* Fixed URL in README
+Includes the changes prepared for version 0.3.0.
 
-# RcppBigIntAlgos 0.3.0 (Never Released)
+## Bug Fixes
 
-* Multiple threads can now be used.
-* Switched completely to gmpxx. Had to copy gmpxx source and modify in order to easily build on all platforms.
+* Corrected an invalid URL in the README that affected package submission.
 
-# RcppBigIntAlgos 0.2.5 (Never Released)
+## Other
 
-* Improved efficiency of quadraticSieve by segmenting the sieving portion. For larger number (greater than 65 decimal digits) it has a great impact.
+* Added tests for parallel factorizations and validation of thread-count and logical arguments.
+
+# RcppBigIntAlgos 0.3.0
+
+This version introduces parallel factorization and includes the segmented-sieve work previously recorded under unreleased version 0.2.5.
+
+## New Features
+
+* Added `nThreads` to `quadraticSieve()` for parallel polynomial sieving and factor extraction. The default remains a single thread.
+* Added `skipExtPolRho` to `quadraticSieve()` to bypass the extended Pollard rho stage while retaining the initial bounded pass.
+* Exported `stdThreadMax()` to report the C++ runtime's estimate of available concurrent threads.
+
+## Improvements
+
+* Expanded `showStats` output to report time spent in Pollard rho, sieving, and linear algebra, together with total factorization time.
+
+## Performance
+
+* Introduced segmented sieving to limit the working logarithm buffer and improve data locality for large inputs.
+* Reduced the size of the linear-algebra problem by retaining only polynomial primes used by collected relations.
+* Reworked relation storage and null-space generation to reduce copying and intermediate allocation.
+
+## Other
+
+* Switched native factorization code to GMP's C++ interface, using a bundled compatibility header for builds across supported platforms.
 
 # RcppBigIntAlgos 0.2.4
 
-* Fixed link in documentation in accordance with the new policy in Writing R Extensions (section: Cross-references)
+Includes the changes listed under version 0.2.3.
 
-# RcppBigIntAlgos 0.2.3 (Never Released)
+## Improvements
 
-* Replaced array of precalculated interval values by only calculating interval values that meet the threshold. This greatly improves efficiency.
-* Refactored portions of the algorithm in preparation for parallel computing.
-* Improved helper algorithm (i.e. sieveLists in SieveUtils.cc)
+* Corrected the links to `gmp::factorize()` in the `divisorsBig()` and `quadraticSieve()` help pages to target the appropriate help topic.
+
+# RcppBigIntAlgos 0.2.3
+
+## Performance
+
+* Reduced memory use and arbitrary-precision arithmetic during sieving by calculating polynomial values only for candidates that pass the logarithmic threshold, instead of storing values for the entire sieve interval.
+* Replaced a search for the second sieve starting position with a direct calculation and retuned candidate thresholds for the revised sieve.
+
+## Other
+
+* Separated single-polynomial processing into a helper in preparation for parallel sieving.
+* Expanded factorization tests to cover larger semiprimes with known prime factors.
 
 # RcppBigIntAlgos 0.2.2
 
-* Added "Free Software Foundation, Inc." as copy right holder in DESCRIPTION
-* Adjusted sieving factors for improved efficiency, especially on numbers with greater than 50 digits
-* Improved efficiency by utilizing more light weight data structures
-* Added safety measures to ensure mpz_t arrays don't overflow
+The package is now named `RcppBigIntAlgos`, replacing `bigIntegerAlgos`. This release includes the work previously recorded under unreleased versions 0.2.0 and 0.2.1.
 
-# RcppBigIntAlgos 0.2.1 (Never Released)
+## New Features
 
-* Added references in DESCRIPTION file
-* Added Mike Tryczak as contributor
-* One can now see summary statistics via the showStats parameter in the quadraticSieve function
+* Added `showStats` to `quadraticSieve()` to report elapsed time, polynomial counts, and progress collecting smooth and partially smooth relations.
+* `quadraticSieve()` now accepts negative integers, returning `-1` followed by the prime factors of the absolute value.
+* Long quadratic-sieve calculations now check for user interrupts.
 
-# RcppBigIntAlgos 0.2.0 (Never Released)
+## Bug Fixes
 
-* Now uses Rcpp & RcppThread (Multiple threads are not enabled yet, but will be the focus of the next major release)
-* Changed the package name to be more in line with the related RcppAlgos package
-* Major overhaul of quadratic sieve algorithm
-* You can now safely interrupt execution
-* Removed config files and classes associated with the gmp R library
-* Now uses C++11
-* quadraticSieve now accepts negative numbers. It behaves similarly to gmp::factorize
+* Fixed lost multiplicities when perfect-power reduction leaves a prime cofactor in `quadraticSieve()`.
+* Added bounds checks and dynamic growth for GMP storage used by polynomial primes and large cofactors, and improved cleanup of temporary GMP allocations.
+
+## Improvements
+
+* `divisorsBig()` now uses the quadratic sieve when factoring sufficiently large inputs before generating their divisors.
+* Added explicit errors for missing or fractional numeric inputs and numeric inputs greater than `2^53 - 1`, with guidance to use `bigz` or character inputs for larger integers.
+
+## Performance
+
+* Added partial-relation matching so sieve candidates with the same remaining cofactor can contribute a usable relation.
+* Reduced relation-storage overhead by keeping lists of prime-factor indices and constructing the linear-algebra matrix after relation collection. Retuned factor-base sizes and candidate thresholds for different input sizes.
+
+## Other
+
+* Moved the native interface to Rcpp and adopted C++11 throughout the build. Added RcppThread as a build dependency and removed the old GMP-derived C++ wrapper and configure files.
+* Added algorithm references and updated package credits to acknowledge Mike Tryczak and the Free Software Foundation.
+* Added continuous-integration checks and coverage reporting.
 
 # RcppBigIntAlgos 0.1.2
 
-* Fixed additional error found on Solaris flavor in quadraticsieve.cc
+## Bug Fixes
+
+* Fixed additional Solaris compilation errors in the quadratic sieve caused by ambiguous calls to numeric functions.
 
 # RcppBigIntAlgos 0.1.1
 
-* Fixed error associated with the Solaris flavor in factorization.cc file.
-* Forced complilation with C++11 on Windows build only (see Makevars.win) to address the following warnings : "ISO C++ 1998 does not support 'long long' [-Wlong-long]"
-* Slightly altered factors that determine the cutoff point for sieving the log sum of the prime decomposition of the sieving interval constituents
+## Bug Fixes
+
+* Fixed Solaris compilation errors in divisor generation caused by ambiguous calls to numeric functions.
+
+## Improvements
+
+* Adjusted the quadratic sieve thresholds used when searching for smooth numbers.
+
+## Other
+
+* Enabled C++11 for Windows builds to address compiler warnings about `long long`.
 
 # RcppBigIntAlgos 0.1.0
 
-* Initial Release
+## New Features
+
+* Initial release as `bigIntegerAlgos`, providing `quadraticSieve()` for prime factorization and vectorized `divisorsBig()` for divisor generation.

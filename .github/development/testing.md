@@ -49,9 +49,13 @@ testthat::test_file("tests/testthat/testPrimeFactorizeBig.R",
                     reporter = "summary", stop_on_failure = TRUE)
 ```
 
-The other current files are
+The factorization tests also include
 [testQuadraticSieve.R](../../tests/testthat/testQuadraticSieve.R) and
 [testDivisorsBig.R](../../tests/testthat/testDivisorsBig.R).
+
+[testCorrectVersion.R](../../tests/testthat/testCorrectVersion.R) checks that
+the compiled library matches the loaded package version and that mismatched
+or missing native version information produces reinstall guidance.
 
 A package-level check is a separate validation step. When needed, use the
 same archive and temporary directory:

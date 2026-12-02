@@ -1,0 +1,11 @@
+citHeader("To cite RcppBigIntAlgos in publications use:")
+
+# The year of the current release; update when preparing a new release.
+bibentry(
+    "Manual",
+    title = paste(meta$Package, meta$Title, sep = ": "),
+    author = person("Joseph", "Wood"),
+    year = "2026",
+    note = paste("RcppBigIntAlgos package version", meta$Version),
+    url = "https://github.com/jwood000/RcppBigIntAlgos",
+)
