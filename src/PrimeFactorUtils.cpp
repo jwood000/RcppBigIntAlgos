@@ -372,7 +372,7 @@ void QuadSieveHelper(mpz_class &nMpz, std::vector<mpz_class> &factors,
 
                     if (adder > 0) {
                         PollardRhoWithConstraint(nMpz, 1, factors, lengths,
-                                                 POLLARD_RHO_REPS + adder, 1);
+                                                 POLLARD_RHO_REPS + adder, myPow);
                     }
 
                     if (bShowStats) {
