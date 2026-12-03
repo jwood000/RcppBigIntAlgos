@@ -8,6 +8,7 @@
 * Fixed scalar integer and logical `NA` inputs being factored as integers. `primeFactorizeBig()`, `quadraticSieve()`, and `divisorsBig()` now reject them with the existing missing-input error.
 * Fixed constrained Pollard rho discarding unfinished cofactors when a recursive call exhausts its iteration budget. These cofactors are now retained for later factorization stages.
 * Fixed GMP allocation leaks during divisor generation by automatically releasing the divisor storage and temporary large integers used by `divisorsBig()`.
+* Fixed empty inputs returning an uninitialized integer. `primeFactorizeBig()`, `quadraticSieve()`, and `divisorsBig()` now return an unnamed empty vector of class `bigz` for empty inputs.
 
 ## Improvements
 

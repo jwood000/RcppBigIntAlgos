@@ -1,7 +1,16 @@
 #include "CppConvert/GmpConvert.h"
+#include "cpp11/raws.hpp"
 #include <cstring>
 
 namespace CppConvert {
+
+    SEXP MakeEmptyBigz() {
+        // An empty bigz still has an element-count header, set to zero.
+        cpp11::writable::raws result(intSize);
+        std::memset(RAW(result), 0, intSize);
+        result.attr("class") = "bigz";
+        return result;
+    }
 
     int GetBigzSize(SEXP input, const std::string &nameOfObject) {
         const R_xlen_t byteLength = Rf_xlength(input);

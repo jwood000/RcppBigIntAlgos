@@ -27,6 +27,9 @@ See \code{\link{quadraticSieve}} for information regarding \code{showStats}.
 }
 \value{
 \itemize{
+\item{Empty numeric, integer, logical, character, or valid \code{bigz} inputs
+return an unnamed empty vector of class \code{bigz}, regardless of
+\code{namedList}.}
 \item{Returns an unnamed vector of class bigz if \code{length(v) == 1} regardless of the value of \code{namedList}.}
 \item{If \code{length(v) > 1}, a named/unnamed list of vectors of class bigz will be returned.}
 }

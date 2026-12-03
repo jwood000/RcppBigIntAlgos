@@ -456,15 +456,7 @@ SEXP PrimeFactorizeHuge(mpz_class &nMpz, std::size_t nThreads,
             myNegOne.attr("class") = "bigz";
             return myNegOne;
         } else {
-            cpp11::sexp noPrimeFacs = Rf_allocVector(RAWSXP, intSize);
-            Rbyte* rawPt = RAW(noPrimeFacs);
-
-            for (std::size_t i = 0; i < intSize; ++i) {
-                rawPt[i] = 0;
-            }
-
-            noPrimeFacs.attr("class") = "bigz";
-            return noPrimeFacs;
+            return CppConvert::MakeEmptyBigz();
         }
     }
 

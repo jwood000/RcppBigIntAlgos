@@ -9,6 +9,8 @@
 
 namespace CppConvert {
 
+    SEXP MakeEmptyBigz();
+
     int GetBigzSize(SEXP input, const std::string &nameOfObject);
 
     void convertMPZVector(SEXP input, std::vector<mpz_class> &myVec,
