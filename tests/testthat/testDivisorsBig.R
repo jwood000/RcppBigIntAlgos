@@ -77,6 +77,38 @@ test_that("divisorsBig handles negative one with factorization options", {
     expect_null(names(result))
 })
 
+test_that("divisorsBig preserves exact signed prime-power divisors", {
+    # Odd values above 2^53 must retain their exact GMP representation.
+    powers <- gmp::as.bigz(3L)^(0:40)
+    value <- powers[length(powers)]
+
+    expect_equal(divisorsBig(value), powers)
+    expect_equal(divisorsBig(-value), c(-rev(powers), powers))
+})
+
+test_that("divisorsBig preserves sorted multi-prime divisors and exact names", {
+    # Three prime factors exercise the power temporary and merging. The
+    # later primes create 35 (odd) and 4 (even) sorted sections, respectively.
+    exponents <- expand.grid(two = 0:4, three = 0:34, five = 0:3)
+    positive <- sort(
+        gmp::as.bigz(2L)^exponents$two *
+        gmp::as.bigz(3L)^exponents$three *
+        gmp::as.bigz(5L)^exponents$five
+    )
+    value <- gmp::as.bigz(2L)^4 * gmp::as.bigz(3L)^34 * gmp::as.bigz(5L)^3
+    negative <- c(-rev(positive), positive)
+
+    expect_equal(divisorsBig(value), positive)
+    expect_equal(divisorsBig(-value), negative)
+
+    values <- c(-value, value, -value)
+    expected <- list(negative, positive, negative)
+    expect_equal(divisorsBig(values), expected)
+    named <- divisorsBig(values, namedList = TRUE)
+    expect_identical(names(named), as.character(values))
+    expect_equal(unname(named), expected)
+})
+
 test_that("divisorsBig generates correct numbers with multiple threads", {
     capture.output(test1 <- nextprime(urand.bigz(2, 82, 8191)),
                    file = nullfile())

@@ -134,9 +134,10 @@ Next step: Include the fix in the next release and record its version here.
 
 ## Constrained Pollard rho can discard unfinished cofactors
 
-Status: Implemented and tested locally; not yet merged or released
+Status: Resolved in main; merged in [PR #14](https://github.com/jwood000/RcppBigIntAlgos/pull/14) (`b64e1db`); not yet released
 Priority: High
 Evidence: Failing-before/passing-after native regressions; no public API reproduction established
+Issue: [#13](https://github.com/jwood000/RcppBigIntAlgos/issues/13)
 
 `PollardRhoWithConstraint()` in
 [PrimeFactorUtils.cpp](../../src/PrimeFactorUtils.cpp) divides a composite
@@ -183,11 +184,11 @@ A fresh source-archive `R CMD check --no-manual` finishes with `Status: OK`
 on R 4.6.1 / macOS arm64. All 447 package test expectations pass with no
 failures, warnings, or skips. Repository indexes were unavailable during the
 check; installed dependencies were sufficient. Independent source review found
-no actionable defects. No sanitizers were run, and hosted CI has not yet run
-for these changes. This fix remains separate from the already merged
+no actionable defects. No sanitizers were run; this local validation did not
+include hosted CI. This fix remains separate from the already merged
 extended-call multiplier correction.
 
-Next step: Review and merge the fix, then record its merge and release here.
+Next step: Include the fix in the next release and record its version here.
 
 ## Scalar integer and logical missing values are factored
 
@@ -231,21 +232,64 @@ Next step: Include the fix in the next release and record its version here.
 
 ## GMP allocations leak during divisor generation
 
-Status: Open
+Status: Implemented and tested locally; not yet merged or released
 Priority: High
-Evidence: Source inspection; no full-package leak-checker measurement yet
+Evidence: Failing-before/passing-after public API allocation accounting and output regressions
 
-`FactorNum()` in [DivisorsUtils.cpp](../../src/DivisorsUtils.cpp) uses
-`std::unique_ptr<mpz_t[]>`, initializes its elements, and returns without
-calling `mpz_clear()` on them. Deleting the array frees its storage, not each
+`FactorNum()` in [DivisorsUtils.cpp](../../src/DivisorsUtils.cpp) previously
+used `std::unique_ptr<mpz_t[]>`, initialized its elements, and returned without
+calling `mpz_clear()` on them. Deleting the array freed its storage, not each
 GMP integer's limbs. The `myPow` and negative-branch `myNegative` temporaries
-also lack matching clears.
+also lacked matching clears.
 
-Next step: Use `std::vector<mpz_class>` and `mpz_class` temporaries so normal
-returns and exceptions release the allocations. Preserve index-based sorting
-and output order. Verify repeated positive/negative calls with a leak checker
-or allocation accounting, and compare the large-divisor benchmark before and
-after the ownership change.
+The fix uses `std::vector<mpz_class>` and `mpz_class` temporaries, releasing
+their allocations on normal returns and C++ exception unwinding. Sorting
+still merges indices without copying the large integers. Arithmetic, output
+order, and raw serialization are unchanged.
+
+The development-only [allocation runner](test-divisor-allocations.R) measures
+actual serial `divisorsBig()` calls using delegated GMP allocator callbacks
+in a fresh R process. It measures nine inputs at one and 100 calls each:
+positive and negative values, many-divisor and exact multiword values, signed
+unit controls, and a mixed vector. Returned R values remain alive when the
+counter is read. All 18 measurements observe allocations and finish with
+zero outstanding GMP blocks and bytes in the fixed build. Baseline `b64e1db`
+fails the 14 non-unit measurements; the four unit controls pass. For example,
+100 calls to `divisorsBig(1000L)` retain 1,700 blocks / 30,400 bytes before the
+fix, versus zero afterward; the negative case retains 1,800 blocks / 31,200
+bytes before the fix. These measurements cover normal returns, not injected
+exceptions or arbitrary R long jumps. C++ exception cleanup follows from the
+automatic ownership and source review.
+
+Seven new expectations in two blocks in
+[testDivisorsBig.R](../../tests/testthat/testDivisorsBig.R) check exact signed
+prime-power and mixed-prime divisors, odd/even merge sections, repeated vector
+elements, and exact names. A fresh source-archive `R CMD check --no-manual`
+finishes with `Status: OK`; all 454 expectations across 29 blocks pass without
+failures, warnings, or skips. Validation used R 4.6.1 / Apple Clang 17 on macOS
+arm64. Repository indexes were unavailable; installed dependencies were
+sufficient. Independent review found no actionable defects. No sanitizers
+were run, and no CI workflows or package dependencies changed. The allocation
+runner is manual development tooling, excluded from the package archive.
+
+The follow-up cleanup uses C++ operators for both merge comparisons,
+multiplication, and negation. A fresh isolated installation passes all 454
+expectations across 29 blocks again, with no failures, errors, warnings, or
+skips. All 18 allocation measurements again observe allocations and finish
+with zero outstanding blocks and bytes. This follow-up reran the full test
+suite and allocation diagnostics; the package check and benchmark recorded
+here were performed before the operator cleanup.
+
+The README workload `2^100 * 3^100 * 5^100` produces 1,030,301 divisors.
+Five interleaved baseline/fixed pairs, each in a fresh R process with the same
+toolchain and flags, gave median elapsed times of 0.095 s before and 0.111 s
+after the fix (about 16 ms / 17% higher). All serialized-output hashes matched.
+Input construction, warmup, garbage collection, and output serialization were
+outside the timed call; allocation instrumentation was disabled. This records
+the cost of the corrected implementation against a baseline that leaked its
+temporary GMP allocations.
+
+Next step: Review and merge the fix, then record its merge and release here.
 
 ## Empty inputs return an uninitialized integer
 
