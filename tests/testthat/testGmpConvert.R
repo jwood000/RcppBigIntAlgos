@@ -161,13 +161,7 @@ test_that("valid empty encodings and trailing bytes remain accepted", {
 
     for (fun in list(primeFactorizeBig, quadraticSieve, divisorsBig)) {
         for (input in list(empty, unclass(empty))) {
-            actual <- fun(input)
-            # The existing empty-input result has uninitialized contents;
-            # preserve its type/length only for this decoding fix. This
-            # separate defect is tracked in DEFERRED_ISSUES.md and these
-            # assertions should change when empty-input behavior is fixed.
-            expect_type(actual, "integer")
-            expect_length(actual, 1L)
+            expect_identical(fun(input), empty)
         }
         expect_equal(fun(c(scalar, as.raw(c(255, 1, 2)))), fun(scalar))
         expect_equal(fun(c(vector, as.raw(c(255, 1, 2)))), fun(vector))

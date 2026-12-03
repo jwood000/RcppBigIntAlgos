@@ -68,6 +68,5 @@ SEXP GetDivisorsC(SEXP Rv, SEXP RNamed, SEXP RShowStats,
         }
     }
 
-    cpp11::writable::integers resTrivial(1);
-    return resTrivial;
+    return CppConvert::MakeEmptyBigz();
 }

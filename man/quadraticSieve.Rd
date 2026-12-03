@@ -35,7 +35,10 @@ When \code{showStats = TRUE}, summary statistics will be shown. The frequency of
 }
 }
 \value{
-Vector of class bigz
+An unnamed vector of class \code{bigz} for a single input, or a list of
+\code{bigz} vectors for multiple inputs. Empty numeric, integer, logical,
+character, or valid \code{bigz} inputs return an unnamed empty vector of class
+\code{bigz}.
 }
 \references{
 \itemize{

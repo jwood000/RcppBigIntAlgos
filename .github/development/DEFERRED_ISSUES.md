@@ -232,7 +232,7 @@ Next step: Include the fix in the next release and record its version here.
 
 ## GMP allocations leak during divisor generation
 
-Status: Implemented and tested locally; not yet merged or released
+Status: Resolved in main; merged in [PR #16](https://github.com/jwood000/RcppBigIntAlgos/pull/16) (`dc343c5`); not yet released
 Priority: High
 Evidence: Failing-before/passing-after public API allocation accounting and output regressions
 
@@ -289,31 +289,61 @@ outside the timed call; allocation instrumentation was disabled. This records
 the cost of the corrected implementation against a baseline that leaked its
 temporary GMP allocations.
 
-Next step: Review and merge the fix, then record its merge and release here.
+Next step: Include the fix in the next release and record its version here.
 
 ## Empty inputs return an uninitialized integer
 
-Status: Open; separate from [issue #9](https://github.com/jwood000/RcppBigIntAlgos/issues/9)
+Status: Implemented and tested locally; not yet merged or released; separate from [issue #9](https://github.com/jwood000/RcppBigIntAlgos/issues/9)
 Priority: Medium
-Evidence: Source inspection and public-API checks of result type and length
+Evidence: Source inspection and failing-before/passing-after public-API regressions
 
-When the input has zero elements, both
+When the input had zero elements, both
 [PrimeFactorization.cpp](../../src/PrimeFactorization.cpp) and
-[Divisors.cpp](../../src/Divisors.cpp) return a length-one
+[Divisors.cpp](../../src/Divisors.cpp) returned a length-one
 `cpp11::writable::integers` vector without assigning its element. The cpp11
 size constructor allocates integer storage without initializing its contents,
-so `primeFactorizeBig()`, `quadraticSieve()`, and `divisorsBig()` can return an
+so `primeFactorizeBig()`, `quadraticSieve()`, and `divisorsBig()` could return an
 indeterminate value for empty numeric or valid empty `bigz` inputs.
 
-Issue #9 explicitly preserves empty-input behavior. Its regression tests
-temporarily check only the existing type and length, without asserting any
-value. Those checks are compatibility coverage for the decoding fix, not the
-intended long-term empty-input contract.
+The fix returns an unnamed empty `bigz` vector from both entry points,
+identical to `gmp::as.bigz(integer(0))`. Individual nonempty-input results are
+`bigz` vectors; multiple inputs return lists of those vectors. In particular,
+`primeFactorizeBig(1)` and `quadraticSieve(1)` already returned empty `bigz`
+vectors. The shared `CppConvert::MakeEmptyBigz()` helper constructs the
+zero-element raw header with class `bigz` and is reused for these existing
+positive-one results. `divisorsBig(1)` still returns the `bigz` vector `[1]`.
+`namedList` has no effect for empty input, consistent with its documented use
+only when the input has more than one element. Raw input headers and
+computation options retain their existing validation; nonempty results are
+unchanged.
 
-Next step: Define a deterministic empty-input result and implement it in both
-entry points. Update the temporary compatibility assertions and test empty
-numeric, integer, logical, character, and `bigz` inputs across all three
-public functions.
+Issue #9 temporarily preserved only the existing type and length. Those
+compatibility assertions are replaced with checks of the exact empty result.
+The return contract is documented in all three help pages and NEWS.
+
+Four new blocks with 48 expectations in
+[testEmptyInputs.R](../../tests/testthat/testEmptyInputs.R) cover empty
+numeric, integer, logical, character, `bigz`, and unclassed raw `bigz` inputs
+across all three functions; both naming flags where supported; valid
+computation options; existing option-validation errors; and the positive-one
+factorization results. Exact `expect_identical()` checks against GMP's own
+empty vector establish the encoding, class, length, and absence of names.
+Against baseline `dc343c5`, all 36 new empty-result expectations fail, while
+the ten option-error and two positive-one controls pass. Six updated
+empty-result expectations in
+[testGmpConvert.R](../../tests/testthat/testGmpConvert.R) require the same
+canonical empty `bigz`; the other 237 expectations retain conversion,
+malformed-payload, and trailing-byte coverage.
+
+A fresh source-archive `R CMD check --no-manual` finishes with `Status: OK`.
+All 496 expectations across 33 blocks pass with no failures, warnings, or
+skips, using R 4.6.1 / Apple Clang 17 on macOS arm64. Repository indexes were
+unavailable; installed dependencies were sufficient. Independent source and
+test review found no correctness defects. No sanitizers were run, and no CI
+workflows or dependencies changed. This validation does not include
+`--as-cran` or cross-platform checks.
+
+Next step: Review and merge the fix, then record its merge and release here.
 
 ## Parallel polynomial scheduling estimates work after completion
 

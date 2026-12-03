@@ -24,6 +24,10 @@
             \item Fixed GMP allocation leaks during divisor generation by
             automatically releasing the divisor storage and temporary large
             integers used by \code{divisorsBig()}.
+            \item Fixed empty inputs returning an uninitialized integer.
+            \code{primeFactorizeBig()}, \code{quadraticSieve()}, and
+            \code{divisorsBig()} now return an unnamed empty vector of class
+            \code{bigz} for empty inputs.
         }
     }
     \subsection{Improvements}{
