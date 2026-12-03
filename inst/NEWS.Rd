@@ -18,6 +18,9 @@
             factored as integers. \code{primeFactorizeBig()},
             \code{quadraticSieve()}, and \code{divisorsBig()} now reject them
             with the existing missing-input error.
+            \item Fixed constrained Pollard rho discarding unfinished cofactors
+            when a recursive call exhausts its iteration budget. These cofactors
+            are now retained for later factorization stages.
         }
     }
     \subsection{Improvements}{
