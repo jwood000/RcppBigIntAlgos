@@ -137,6 +137,41 @@ Use fixed inputs for regressions and keep timing assertions out of correctness
 tests. For threaded algorithm changes, compare known factor lists and products
 in serial and parallel runs as appropriate to the changed path.
 
+## Constrained Pollard rho native regression checks
+
+Run the internal helper checks from the repository root:
+
+```sh
+Rscript .github/development/test-constrained-rho.R
+```
+
+The [runner](test-constrained-rho.R) extracts `PollardRhoWithConstraint()`
+verbatim from the current source, includes the production `Primes.h`, and
+uses `cpp11::cpp_source()` to compile a temporary test wrapper. It adds no
+entry point to the installed package. Both extraction anchors must remain
+unique; source changes that invalidate them fail the check.
+
+In addition to the package dependencies, `cpp11::cpp_source()` needs `brio`,
+`callr`, `cli`, `decor`, `desc`, `glue`, `tibble`, and `vctrs`. These are
+prerequisites for running the development script manually. The runner is not
+invoked by CI or `R CMD check`.
+
+The 88 cases cover exhaustion before a split, recursive exhaustion, partial
+progress inside recursion, successful completion, a zero budget, and resuming
+the returned residual. They check exact residuals and prime multiplicities,
+reconstruction, multipliers `1`, `2`, `3`, and `6`, and preservation of existing
+factor entries. The iteration limit retains its existing per-call semantics;
+it is not a global operation budget.
+
+An optional source-root argument runs the same tests against another checkout:
+
+```sh
+Rscript .github/development/test-constrained-rho.R /path/to/baseline
+```
+
+Keep these native fixtures distinct from public API reproductions. Public
+entry points remove small factors first and do not expose the helper's limit.
+
 ## Native diagnostics and performance studies
 
 Run crash reproductions in separate R processes. For native helpers, retain

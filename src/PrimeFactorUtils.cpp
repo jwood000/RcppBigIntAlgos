@@ -96,6 +96,10 @@ void PollardRhoWithConstraint(
     std::size_t powMultiplier
 ) {
 
+    if (myLimit == 0) {
+        return;
+    }
+
     mpz_class x(2);
     mpz_class z(2);
     mpz_class y(2);
@@ -157,6 +161,13 @@ void PollardRhoWithConstraint(
         if (mpz_probab_prime_p(t.get_mpz_t(), MR_REPS) == 0) {
             PollardRhoWithConstraint(t, a + 1, factors,
                                      myLens, myLimit, powMultiplier);
+
+            if (t > 1) {
+                // The recursive call exhausted its budget. Restore only its
+                // unfinished part and leave it for the next factoring stage.
+                n *= t;
+                return;
+            }
         } else {
             factors.push_back(t);
             myLens.push_back(powMultiplier);

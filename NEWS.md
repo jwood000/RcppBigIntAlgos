@@ -6,6 +6,7 @@
 * Fixed a crash when `divisorsBig()` receives `-1`, either alone or in a vector. The divisors of `-1` are now correctly returned as `-1` and `1`.
 * Added bounds and metadata checks when reading raw `bigz` inputs, so malformed headers, signs, and truncated payloads produce errors before unsafe reads or allocations. Corrected decoding of vectors containing leading zero magnitude words.
 * Fixed scalar integer and logical `NA` inputs being factored as integers. `primeFactorizeBig()`, `quadraticSieve()`, and `divisorsBig()` now reject them with the existing missing-input error.
+* Fixed constrained Pollard rho discarding unfinished cofactors when a recursive call exhausts its iteration budget. These cofactors are now retained for later factorization stages.
 
 ## Improvements
 

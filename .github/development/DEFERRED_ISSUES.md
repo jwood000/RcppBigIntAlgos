@@ -134,14 +134,14 @@ Next step: Include the fix in the next release and record its version here.
 
 ## Constrained Pollard rho can discard unfinished cofactors
 
-Status: Open
+Status: Implemented and tested locally; not yet merged or released
 Priority: High
-Evidence: Native helper reproduction; no public API reproduction established
+Evidence: Failing-before/passing-after native regressions; no public API reproduction established
 
 `PollardRhoWithConstraint()` in
 [PrimeFactorUtils.cpp](../../src/PrimeFactorUtils.cpp) divides a composite
-factor `t` out of `n` before recursively factoring `t`. If recursion exhausts
-its budget with `t > 1`, that unfinished cofactor is not retained by the caller.
+factor `t` out of `n` before recursively factoring `t`. Previously, if recursion
+exhausted its budget with `t > 1`, that unfinished cofactor was discarded.
 
 A standalone harness using the helper copied verbatim from the baseline ran:
 
@@ -157,15 +157,41 @@ factor `4` was lost. This deliberately small-budget helper case is not a
 public API reproducer: the R entry point removes small factors first and
 uses a larger rho budget.
 
-Next step: Preserve unfinished recursive cofactors while keeping work bounded.
-Test exits before a split, inside recursion, and after partial progress. For
-multiplier `1`, emitted factors and residuals must reconstruct the original
-input; separately verify exponent propagation for larger multipliers. Keep
-this fix separate from the already identified extended-call multiplier bug.
+The fix multiplies only the unfinished recursive residual back into `n` and
+returns immediately. Factors already emitted by recursion remain accounted
+for, and the caller does not repeatedly retry the same unfinished split.
+The reproducer now returns `n = 4`, factors `[3]`, and multiplicities `[1]`,
+which reconstructs `12`. A zero iteration limit now returns without work.
+The existing per-call budget semantics are otherwise unchanged.
+
+The [native regression runner](test-constrained-rho.R) compiles the production
+helper verbatim in a temporary test wrapper. All 88 cases pass with the fix;
+48 fail and 40 pass against baseline `0ce8cf0`. Coverage includes exhaustion
+before a split, recursive exhaustion, ordinary and recursive partial progress,
+successful completion, zero budgets, unit input, and resumed factorization.
+Each case runs with multipliers `1`, `2`, `3`, and `6`, both with and without
+pre-existing factor entries. Checks cover prime factors, exact multiplicities,
+residuals, and reconstruction. In particular, input `8112` with limit `2`
+retains residual `169` after emitting factors inside recursion.
+
+These native checks are retained as a manual development tool and are not
+invoked by CI or `R CMD check`. No test-only entry point is added to the
+installed package. Commands and development dependencies are documented in
+[testing.md](testing.md).
+
+A fresh source-archive `R CMD check --no-manual` finishes with `Status: OK`
+on R 4.6.1 / macOS arm64. All 447 package test expectations pass with no
+failures, warnings, or skips. Repository indexes were unavailable during the
+check; installed dependencies were sufficient. Independent source review found
+no actionable defects. No sanitizers were run, and hosted CI has not yet run
+for these changes. This fix remains separate from the already merged
+extended-call multiplier correction.
+
+Next step: Review and merge the fix, then record its merge and release here.
 
 ## Scalar integer and logical missing values are factored
 
-Status: Implemented and tested locally; not yet merged or released
+Status: Resolved in main; merged in [PR #12](https://github.com/jwood000/RcppBigIntAlgos/pull/12) (`0ce8cf0`); not yet released
 Priority: High
 Evidence: Public API reproduction and failing-before/passing-after regressions
 
@@ -201,7 +227,7 @@ sufficient. The installed package, native library, NEWS, and generated citation
 all report version `1.1.1`. No sanitizers were run; this validation does not
 include `--as-cran` or cross-platform testing.
 
-Next step: Review and merge the fix, then record its merge and release here.
+Next step: Include the fix in the next release and record its version here.
 
 ## GMP allocations leak during divisor generation
 
