@@ -1,13 +1,7 @@
 // Description:
-//     myMergeSort is a modified merge sort algorithm. The classic merge
-//     sort creates an empty vector of the type you are sorting and fills
-//     in the ordered elements from two smaller sorted vectors. This
-//     would be expensive with type mpz_t. For this reason, we only keep
-//     track of the indices and never actually swap any of the indices in
-//     the mpz_t array. An integer vector of indices is returned and is
-//     used in writing out the output at the very bottom.  This method
-//     shows great efficiency gains over the naive method of using the
-//     class bigvec (from the R gmp package)/std::sort combination.
+//     myMergeSort keeps the GMP integers in place and merges their indices.
+//     The returned index vector determines the output order without copying
+//     the large integer values stored in the mpz_class vector.
 //
 // Date Created: 10/06/17
 // Date Last modified: Time-stamp: <2020-09-14 jwood000>
@@ -20,9 +14,9 @@
 #include "cpp11/raws.hpp"
 #include "DivisorsUtils.h"
 #include "PrimeFactorUtils.h"
-#include <memory>
 
-std::vector<int> myMergeSort(mpz_t *const arr, const std::vector<int> &indPass,
+std::vector<int> myMergeSort(const std::vector<mpz_class> &arr,
+                             const std::vector<int> &indPass,
                              std::size_t numSecs, std::size_t secSize) {
 
     std::size_t count = 0;
@@ -66,7 +60,7 @@ std::vector<int> myMergeSort(mpz_t *const arr, const std::vector<int> &indPass,
             std::fill(tempInd.begin(), tempInd.end(), 0);
 
             while (x < endPoints[2 * i] && y < endPoints[2 * i + 1]) {
-                if (mpz_cmp(arr[myInd[x]], arr[myInd[y]]) < 0) {
+                if (arr[myInd[x]] < arr[myInd[y]]) {
                     tempInd[count] = myInd[x];
                     ++x;
                 } else {
@@ -107,7 +101,7 @@ std::vector<int> myMergeSort(mpz_t *const arr, const std::vector<int> &indPass,
             std::vector<int> tempInd(leftOver[j]);
 
             while (x < tempSize && y < leftOver[j]) {
-                if (mpz_cmp(arr[myInd[x]], arr[myInd[y]]) < 0) {
+                if (arr[myInd[x]] < arr[myInd[y]]) {
                     tempInd[count] = myInd[x];
                     ++x;
                 } else {
@@ -182,17 +176,11 @@ SEXP FactorNum(mpz_class &val, std::size_t nThreads,
             numFacs *= (lengths[i] + 1);
         }
 
-        auto myMPZ = std::make_unique<mpz_t[]>(numFacs);
-
-        for (std::size_t i = 0; i < numFacs; ++i) {
-            mpz_init(myMPZ[i]);
-        }
-
-        mpz_t myPow;
-        mpz_init(myPow);
+        std::vector<mpz_class> myMPZ(numFacs);
+        mpz_class myPow;
 
         for (std::size_t i = 0; i <= lengths[0]; ++i) {
-            mpz_pow_ui(myMPZ[i], primeFacs[0].get_mpz_t(), i);
+            mpz_pow_ui(myMPZ[i].get_mpz_t(), primeFacs[0].get_mpz_t(), i);
             myIndex[i] = i;
         }
 
@@ -200,15 +188,15 @@ SEXP FactorNum(mpz_class &val, std::size_t nThreads,
             facSize *= (lengths[j - 1] + 1);
 
             for (std::size_t i = 1; i <= lengths[j]; ++i) {
-                mpz_pow_ui(myPow, primeFacs[j].get_mpz_t(), i);
+                mpz_pow_ui(myPow.get_mpz_t(), primeFacs[j].get_mpz_t(), i);
 
                 for (std::size_t k = 0, ind = i * facSize; k < facSize; ++k) {
-                    mpz_mul(myMPZ[ind + k], myPow, myMPZ[myIndex[k]]);
+                    myMPZ[ind + k] = myPow * myMPZ[myIndex[k]];
                 }
             }
 
             myIndex = myMergeSort(
-                myMPZ.get(), myIndex, lengths[j] + 1, facSize
+                myMPZ, myIndex, lengths[j] + 1, facSize
             );
         }
 
@@ -218,7 +206,7 @@ SEXP FactorNum(mpz_class &val, std::size_t nThreads,
         // adding each bigint's needed size
         for (std::size_t i = 0; i < numFacs; ++i) {
             const std::size_t tempSize = intSize *
-                (2 + (mpz_sizeinbase(myMPZ[i], 2) + numb - 1) / numb);
+                (2 + (mpz_sizeinbase(myMPZ[i].get_mpz_t(), 2) + numb - 1) / numb);
             size += tempSize;
             mySizes[i] = tempSize;
         }
@@ -234,7 +222,8 @@ SEXP FactorNum(mpz_class &val, std::size_t nThreads,
 
             for (std::size_t i = 0; i < numFacs; ++i) {
                 posPos += CppConvert::rawExport(
-                    &rPos[posPos], myMPZ[myIndex[i]], mySizes[myIndex[i]]
+                    &rPos[posPos], myMPZ[myIndex[i]].get_mpz_t(),
+                    mySizes[myIndex[i]]
                 );
             }
 
@@ -252,20 +241,20 @@ SEXP FactorNum(mpz_class &val, std::size_t nThreads,
 
             // current position in rNeg[] (starting after vector-size-header)
             std::size_t posNeg = intSize;
-            mpz_t myNegative;
-            mpz_init(myNegative);
+            mpz_class myNegative;
 
             // First write out negative numbers in reverse "myIndex" order
             for (int i = numFacs - 1; i >= 0; --i) {
-                mpz_neg(myNegative, myMPZ[myIndex[i]]);
+                myNegative = -myMPZ[myIndex[i]];
                 posNeg += CppConvert::rawExport(
-                    &rNeg[posNeg], myNegative, mySizes[myIndex[i]]
+                    &rNeg[posNeg], myNegative.get_mpz_t(), mySizes[myIndex[i]]
                 );
             }
 
             for (std::size_t i = 0; i < numFacs; ++i) {
                 posNeg += CppConvert::rawExport(
-                    &rNeg[posNeg], myMPZ[myIndex[i]], mySizes[myIndex[i]]
+                    &rNeg[posNeg], myMPZ[myIndex[i]].get_mpz_t(),
+                    mySizes[myIndex[i]]
                 );
             }
 

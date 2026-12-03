@@ -21,6 +21,9 @@
             \item Fixed constrained Pollard rho discarding unfinished cofactors
             when a recursive call exhausts its iteration budget. These cofactors
             are now retained for later factorization stages.
+            \item Fixed GMP allocation leaks during divisor generation by
+            automatically releasing the divisor storage and temporary large
+            integers used by \code{divisorsBig()}.
         }
     }
     \subsection{Improvements}{

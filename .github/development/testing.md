@@ -172,6 +172,62 @@ Rscript .github/development/test-constrained-rho.R /path/to/baseline
 Keep these native fixtures distinct from public API reproductions. Public
 entry points remove small factors first and do not expose the helper's limit.
 
+## GMP divisor allocation diagnostics
+
+After building an isolated installation, run from the repository root:
+
+```sh
+Rscript --vanilla .github/development/test-divisor-allocations.R \
+    "$check_root/library"
+```
+
+The optional argument is a library root containing the installed
+`RcppBigIntAlgos` package, not its source directory. The
+[runner](test-divisor-allocations.R) prints and verifies the loaded package
+path. Use distinct libraries for baseline and fixed builds: a version number
+alone cannot distinguish two local builds. Without an argument, the runner
+uses the default R library search path.
+
+Run each measurement suite in a fresh, isolated R process; do not source it
+into an existing session. The runner compiles its companion
+[allocator counter](test-divisor-allocations.cpp) using `cpp11::cpp_source()`
+and the same manual development dependencies listed for the rho runner above.
+It needs the GMP headers and library available to R's compiler and adds
+`-lgmp` to the temporary wrapper's link flags.
+
+The counter temporarily wraps GMP's process-wide allocation callbacks,
+delegates to the original allocators, and restores them on exit. Inputs are
+prepared and paths warmed before measurement. Nine positive, negative,
+many-divisor, exact multiword, unit, and mixed-vector inputs are each measured
+at one and 100 serial public API calls (`nThreads = 1L`). The last returned R
+value remains alive when outstanding GMP blocks and bytes are checked.
+Positive allocation counts guard against observing a different GMP library;
+size mismatches or nonzero outstanding allocations fail the diagnostic.
+
+This checks ordinary successful calls. It does not inject exceptions or
+establish cleanup across arbitrary R long jumps. Review automatic ownership
+separately for C++ exception unwinding. The files remain development-only,
+excluded from the package archive and not invoked by CI or `R CMD check`.
+No sanitizer or additional CI dependency is needed.
+
+For performance comparisons, use the README's exact input in a separate R
+process without allocation instrumentation:
+
+```r
+n <- gmp::as.bigz(2)^100 * gmp::as.bigz(3)^100 * gmp::as.bigz(5)^100
+invisible(RcppBigIntAlgos::divisorsBig(1000L))
+invisible(gc())
+timing <- system.time(result <- RcppBigIntAlgos::divisorsBig(n))
+stopifnot(length(result) == 1030301L, result[1L] == 1, tail(result, 1L) == n)
+print(timing)
+```
+
+Select the intended library before loading the package. Alternate several
+fresh-process runs of both builds using identical toolchains and flags, and
+compare complete outputs outside the timed call. Record medians and any
+cleanup cost; keep timing assertions out of correctness tests. Results and
+source revisions belong in [DEFERRED_ISSUES.md](DEFERRED_ISSUES.md).
+
 ## Native diagnostics and performance studies
 
 Run crash reproductions in separate R processes. For native helpers, retain
