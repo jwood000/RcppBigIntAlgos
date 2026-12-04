@@ -187,13 +187,13 @@ anchors must remain unique. It compiles a temporary wrapper with
 `cpp11::cpp_source()` using the manual development prerequisites listed above.
 It adds no entry point to the package and is not invoked by CI or `R CMD check`.
 
-The 50 cases cover completion, overshoot, logarithm-domain boundaries, nearly
+The 52 cases cover completion, overshoot, logarithm-domain boundaries, nearly
 equal large counts, estimate range limits, worker limits, invalid timing, and
-the 15/30-second batch caps. Exact boundaries and neighboring integer ticks
-protect the old clock truncation, including the last polynomial that fits in
-the time budget and the 15/30-second budget transitions. Arithmetic cases
-cover both duration products, unsigned promotion, valid zero-tick averages,
-and common-period conversion bounds with synthetic coarse/fine clocks.
+the 15/30-second batch caps. Timing cases check the seconds-based policy,
+including fractional ticks and values on both sides of the one-polynomial
+limit. They do not require historical integer-clock truncation. Additional
+cases cover nonfinite estimates, floating overflow/underflow, large bounded
+counts, and coarse/fine clocks converted to seconds.
 Each result must either clear both scheduling outputs for
 serial fallback or produce a nonempty parallel batch with a bounded product.
 Floating invalid-operation and division-by-zero flags are also checked; no
@@ -212,8 +212,9 @@ nonfinite or out-of-range values before casting. It permits negative fractions
 that truncate to zero, as C++ does. The comparison is an instrumented arithmetic
 diagnostic, not an execution of the original undefined conversion or a
 public-API crash reproduction. Default mode refuses the known unchecked
-declaration if the flag is omitted. Seven synthetic cases remain fixed-only;
-these include arithmetic hazards beyond this conversion guard.
+declaration if the flag is omitted. Synthetic cases involving arithmetic
+hazards beyond this conversion guard remain fixed-only. Historical sources
+may also fail timing-policy expectations because they truncate clock ticks.
 
 The ordinary package regression in
 [testQuadraticSieve.R](../../tests/testthat/testQuadraticSieve.R) separately

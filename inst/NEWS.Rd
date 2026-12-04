@@ -35,6 +35,9 @@
     }
     \subsection{Improvements}{
         \itemize{
+            \item Simplified parallel polynomial batch timing to use floating-point
+            seconds while retaining the existing work estimates, 15/30-second
+            budgets, and serial fallback. Batch sizes can differ near timing boundaries.
             \item Added a load-time check that the compiled library version matches
             the R package version, with reinstall guidance for mismatched
             installations.
