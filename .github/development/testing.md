@@ -172,6 +172,56 @@ Rscript .github/development/test-constrained-rho.R /path/to/baseline
 Keep these native fixtures distinct from public API reproductions. Public
 entry points remove small factors first and do not expose the helper's limit.
 
+## Parallel polynomial scheduling native regression checks
+
+Run the development-only scheduler checks from the repository root:
+
+```sh
+Rscript --vanilla .github/development/test-polynomial-scheduling.R
+```
+
+The [runner](test-polynomial-scheduling.R) extracts `SetThreadsPolys()`
+verbatim from the current source, along with its minimum-polynomial constant,
+and includes the production timing constants from `StatsUtils.h`. Extraction
+anchors must remain unique. It compiles a temporary wrapper with
+`cpp11::cpp_source()` using the manual development prerequisites listed above.
+It adds no entry point to the package and is not invoked by CI or `R CMD check`.
+
+The 50 cases cover completion, overshoot, logarithm-domain boundaries, nearly
+equal large counts, estimate range limits, worker limits, invalid timing, and
+the 15/30-second batch caps. Exact boundaries and neighboring integer ticks
+protect the old clock truncation, including the last polynomial that fits in
+the time budget and the 15/30-second budget transitions. Arithmetic cases
+cover both duration products, unsigned promotion, valid zero-tick averages,
+and common-period conversion bounds with synthetic coarse/fine clocks.
+Each result must either clear both scheduling outputs for
+serial fallback or produce a nonempty parallel batch with a bounded product.
+Floating invalid-operation and division-by-zero flags are also checked; no
+sanitizer instrumentation is used.
+
+For an old source tree containing the unchecked conversion, use:
+
+```sh
+Rscript --vanilla .github/development/test-polynomial-scheduling.R \
+    /path/to/baseline --checked-baseline
+```
+
+This mode replaces only the original remaining-count declaration with a
+checked conversion wrapper. It retains the extracted arithmetic and rejects
+nonfinite or out-of-range values before casting. It permits negative fractions
+that truncate to zero, as C++ does. The comparison is an instrumented arithmetic
+diagnostic, not an execution of the original undefined conversion or a
+public-API crash reproduction. Default mode refuses the known unchecked
+declaration if the flag is omitted. Seven synthetic cases remain fixed-only;
+these include arithmetic hazards beyond this conversion guard.
+
+The ordinary package regression in
+[testQuadraticSieve.R](../../tests/testthat/testQuadraticSieve.R) separately
+checks exact factors and input reconstruction for a fixed 162-bit semiprime
+with one and two threads. Its parallel call reaches MPQS worker batches;
+helper boundary coverage remains in the manual runner. Record measured
+before/after results in [DEFERRED_ISSUES.md](DEFERRED_ISSUES.md).
+
 ## GMP divisor allocation diagnostics
 
 After building an isolated installation, run from the repository root:
