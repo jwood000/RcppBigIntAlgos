@@ -347,7 +347,7 @@ Next step: Include the fix in the next release and record its version here.
 
 ## Parallel polynomial scheduling estimates work after completion
 
-Status: Implemented and tested locally; not yet merged or released
+Status: Safety fix merged in [PR #20](https://github.com/jwood000/RcppBigIntAlgos/pull/20) (`9cda1b4`); timing simplification implemented and tested locally; not yet released
 Priority: Medium
 Evidence: Source review, guarded native baseline comparison, and serial/parallel public-API checks
 
@@ -359,7 +359,7 @@ value to `std::size_t` is undefined. The original investigation reproduced
 this arithmetic with Clang's float-cast-overflow sanitizer; no sanitizers are
 used for the current fix. A public-API crash has not been established.
 
-The helper now returns no parallel work before evaluating the estimate when
+The merged helper returns no parallel work before evaluating the estimate when
 the target is reached or exceeded. It checks floating estimates before
 conversion and bounds duration arithmetic before performing it. The original
 integer-clock multiplication/division order, tick truncation, and 15/30-second
@@ -385,7 +385,7 @@ ten-relation threshold increment, and the strict solution-readiness comparison
 remain unchanged. Reaching the current target stops further parallel batches
 without prematurely declaring solution readiness.
 
-The development-only [native runner](test-polynomial-scheduling.R) passes all
+At merge, the development-only [native runner](test-polynomial-scheduling.R) passed all
 50 cases with the production helper extracted verbatim. Cases cover target
 completion and overshoot, invalid/range-limited estimates, worker limits,
 integer timing boundaries, duration overflow guards, common-period conversion,
@@ -426,7 +426,30 @@ native-runner review found no actionable defects. No sanitizers were run, and
 no CI workflows or package dependencies changed. This validation does not
 include `--as-cran` or cross-platform checks.
 
-Next step: Review and merge the fix, then record its merge and release here.
+The follow-up timing simplification removes the promoted-representation and
+common-period guards above. It converts elapsed time to floating-point seconds,
+checks finite positive timing estimates, and compares by division instead of
+multiplying a potentially large batch count. The time-limited count is capped
+before conversion to `size_t`; fewer than one polynomial still triggers serial
+fallback. No epsilon or minimum-one override is introduced.
+
+The progress estimate, worker-selection rule, multiplication/division order,
+and 15/30-second budget policy remain the same. Exact integer-clock truncation
+is intentionally no longer preserved: boundary rounding can change a batch
+size or select serial fallback. The historical equality checks above document
+the merged version, not a compatibility requirement for this simplification.
+Current diagnostics test safety and the seconds-based policy instead.
+
+The updated development-only runner passes all 52 cases. It covers floating
+overflow and underflow, coarse/fine clocks, fractional ticks, large bounded
+counts, and clear values on both sides of the one-polynomial limit. A fresh
+source-archive `R CMD check --no-manual` finishes with `Status: OK`; all 500
+package expectations pass without failures, warnings, or skips. Independent
+source review found no actionable defects. No sanitizers, new dependencies,
+or CI changes were used. These checks do not establish a performance change.
+
+Next step: Review the timing simplification separately from the
+relation-storage refactor, then record its merge and release here.
 
 ## Relation storage retains unused polynomials and zero-parity columns
 

@@ -3,7 +3,6 @@
 #include "Polynomial.h"
 #include <cmath>
 #include <limits>
-#include <type_traits>
 #include <thread>
 #include <memory>
 #include <set>
@@ -229,57 +228,35 @@ void SetThreadsPolys(std::size_t currLim, std::size_t SaPThresh,
     }
 
     const std::size_t maxPolys = nPolysRemaining / threads;
-    // Preserve the original clock-tick truncation and 15/30-second decisions.
-    // Multiplying by size_t can promote a signed clock rep to unsigned, so
-    // check the representation actually used by chrono's arithmetic.
-    using TimeRep = typename decltype(threads * totalTime)::rep;
-    const auto tickLimit = std::numeric_limits<TimeRep>::max();
+    // Timing is an estimate: use seconds rather than integral clock products.
+    const double seconds = std::chrono::duration<double>(totalTime).count();
 
-    if (!std::isfinite(totalTime.count()) || totalTime.count() <= 0 ||
-        static_cast<TimeRep>(totalTime.count()) > tickLimit / threads) {
+    if (!std::isfinite(seconds) || seconds <= 0) {
         return;
     }
 
-    const auto timePerPoly = threads * totalTime / nPolys;
+    const double timePerPoly = threads * seconds / nPolys;
 
-    // A zero integer average is valid truncation: the old policy uses the
-    // full batch and never divides by that zero duration.
-    if (!std::isfinite(timePerPoly.count()) ||
-        (std::is_floating_point<TimeRep>::value && timePerPoly.count() == 0) ||
-        timePerPoly.count() > tickLimit / maxPolys) {
+    if (!std::isfinite(timePerPoly) || timePerPoly <= 0) {
         return;
     }
 
-    const auto maxTime = maxPolys * timePerPoly;
-    using CompareTime = typename std::common_type<
-        decltype(maxTime), decltype(fifteenSeconds)
-    >::type;
-    using ClockScale = std::ratio_divide<
-        typename typeTimeDiff::period, typename CompareTime::period
-    >;
-    using BudgetScale = std::ratio_divide<
-        typename decltype(fifteenSeconds)::period, typename CompareTime::period
-    >;
-    const auto compareLimit = std::numeric_limits<typename CompareTime::rep>::max();
-
-    // Comparisons and duration division convert both operands to their common
-    // tick period. Bound those conversions too (not just the products above).
-    if (!std::isfinite(maxTime.count()) ||
-        maxTime.count() > compareLimit / ClockScale::num ||
-        (2 * fifteenSeconds).count() > compareLimit / BudgetScale::num) {
-        return;
-    }
+    const double limit = std::chrono::duration<double>(fifteenSeconds).count();
 
     std::size_t batchSize = maxPolys;
 
-    if (maxTime > (2 * fifteenSeconds)) {
-        batchSize = 2 * fifteenSeconds / timePerPoly;
-    } else if (maxTime > fifteenSeconds) {
-        batchSize = fifteenSeconds / timePerPoly;
-    }
+    // Comparing by division avoids multiplying a potentially large batch.
+    if (timePerPoly > limit / maxPolys) {
+        const double budget = timePerPoly > 2 * limit / maxPolys ? 2 * limit : limit;
+        const double limited = budget / timePerPoly;
 
-    if (batchSize == 0) {
-        return;
+        if (!std::isfinite(limited) || limited < 1) {
+            return;
+        }
+
+        // Cap before converting; maxPolys is below half the size_t range.
+        batchSize = limited >= static_cast<double>(maxPolys) ?
+            maxPolys : static_cast<std::size_t>(limited);
     }
 
     nThreads = threads;

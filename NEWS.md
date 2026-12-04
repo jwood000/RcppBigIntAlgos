@@ -13,6 +13,7 @@
 
 ## Improvements
 
+* Simplified parallel polynomial batch timing to use floating-point seconds while retaining the existing work estimates, 15/30-second budgets, and serial fallback. Batch sizes can differ near timing boundaries.
 * Added a load-time check that the compiled library version matches the R package version, with reinstall guidance for mismatched installations.
 * Added a package citation, available through `citation("RcppBigIntAlgos")`.
 
