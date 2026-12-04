@@ -28,6 +28,9 @@
             \code{primeFactorizeBig()}, \code{quadraticSieve()}, and
             \code{divisorsBig()} now return an unnamed empty vector of class
             \code{bigz} for empty inputs.
+            \item Fixed invalid work estimates after parallel polynomial batches
+            reach or exceed the relation target. When more relations are needed,
+            invalid or empty batch estimates now trigger the existing serial fallback.
         }
     }
     \subsection{Improvements}{

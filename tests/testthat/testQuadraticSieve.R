@@ -109,6 +109,20 @@ test_that("quadraticSieve generates correct numbers with multiple threads", {
     expect_equal(prod(quadraticSieve(prod(test6), nThreads = 2)), prod(test6))
 })
 
+test_that("quadraticSieve returns exact factors in serial and parallel", {
+    ## This 162-bit semiprime reaches MPQS and exceeds its parallel cutoff.
+    input <- as.bigz("2923003274661805836407421649242809468366377451741")
+    expected <- as.bigz(c(
+        "1208925819614629174706189", "2417851639229258349412369"
+    ))
+
+    for (threads in c(1L, 2L)) {
+        factors <- quadraticSieve(input, nThreads = threads)
+        expect_identical(factors, expected)
+        expect_identical(prod(factors), input)
+    }
+})
+
 test_that("quadraticSieve produces appropriate error messages", {
     expect_error(quadraticSieve(0), "Cannot factorize 0")
     expect_error(quadraticSieve(1234567, nThreads = "9"),

@@ -1,6 +1,9 @@
 #include "cpp11/protect.hpp"
 #include "SolutionSearch.h"
 #include "Polynomial.h"
+#include <cmath>
+#include <limits>
+#include <type_traits>
 #include <thread>
 #include <memory>
 #include <set>
@@ -180,8 +183,21 @@ void SetThreadsPolys(std::size_t currLim, std::size_t SaPThresh,
                      std::size_t &polysPerThread, std::size_t nPolys,
                      typeTimeDiff totalTime) {
 
+    // No parallel batch: the caller retains its serial/solution-search logic.
+    nThreads = 0;
+    polysPerThread = 0;
+
+    if (currLim >= SaPThresh || nPolys == 0 || maxThreads < 2) {
+        return;
+    }
+
     const double percentComplete = (0.01 + 100.0 * currLim) / SaPThresh;
     const double percentRemaining = 100 - percentComplete;
+
+    // Very large, nearly equal counts can round to 100 percent completion.
+    if (percentRemaining <= 0) {
+        return;
+    }
 
     // This was obtained experimentally. The idea is that if we have
     // only completed a small percentage, we really don't know how
@@ -190,24 +206,84 @@ void SetThreadsPolys(std::size_t currLim, std::size_t SaPThresh,
     // is ~ 3.178 and when percentRemaining = 0, fudge ~= 1.386
     const double fudge = std::log(percentRemaining * 0.2 + 4);
 
-    const std::size_t nPolysRemaining = percentRemaining *
+    const double estimatedPolys = percentRemaining *
         (static_cast<double>(nPolys) / (fudge * percentComplete));
 
-    nThreads = std::min(maxThreads, nPolysRemaining / MinPolysPerThrd);
+    // SIZE_MAX may round upward as a double, so keep this bound strict.
+    const double sizeLimit = static_cast<double>(
+        std::numeric_limits<std::size_t>::max()
+    );
 
-    if (nThreads) {
-        const std::size_t maxPolys = nPolysRemaining / nThreads;
-        const auto timePerPoly = nThreads * totalTime / nPolys;
-        const auto maxTime = maxPolys * timePerPoly;
-
-        if (maxTime > (2 * fifteenSeconds)) {
-            polysPerThread = 2 * fifteenSeconds / timePerPoly;
-        } else if (maxTime > fifteenSeconds) {
-            polysPerThread = fifteenSeconds / timePerPoly;
-        } else {
-            polysPerThread =  maxPolys;
-        }
+    if (!std::isfinite(estimatedPolys) || estimatedPolys <= 0 ||
+        estimatedPolys >= sizeLimit) {
+        return;
     }
+
+    const std::size_t nPolysRemaining = static_cast<std::size_t>(estimatedPolys);
+    const std::size_t threads = std::min(
+        maxThreads, nPolysRemaining / MinPolysPerThrd
+    );
+
+    if (threads < 2) {
+        return;
+    }
+
+    const std::size_t maxPolys = nPolysRemaining / threads;
+    // Preserve the original clock-tick truncation and 15/30-second decisions.
+    // Multiplying by size_t can promote a signed clock rep to unsigned, so
+    // check the representation actually used by chrono's arithmetic.
+    using TimeRep = typename decltype(threads * totalTime)::rep;
+    const auto tickLimit = std::numeric_limits<TimeRep>::max();
+
+    if (!std::isfinite(totalTime.count()) || totalTime.count() <= 0 ||
+        static_cast<TimeRep>(totalTime.count()) > tickLimit / threads) {
+        return;
+    }
+
+    const auto timePerPoly = threads * totalTime / nPolys;
+
+    // A zero integer average is valid truncation: the old policy uses the
+    // full batch and never divides by that zero duration.
+    if (!std::isfinite(timePerPoly.count()) ||
+        (std::is_floating_point<TimeRep>::value && timePerPoly.count() == 0) ||
+        timePerPoly.count() > tickLimit / maxPolys) {
+        return;
+    }
+
+    const auto maxTime = maxPolys * timePerPoly;
+    using CompareTime = typename std::common_type<
+        decltype(maxTime), decltype(fifteenSeconds)
+    >::type;
+    using ClockScale = std::ratio_divide<
+        typename typeTimeDiff::period, typename CompareTime::period
+    >;
+    using BudgetScale = std::ratio_divide<
+        typename decltype(fifteenSeconds)::period, typename CompareTime::period
+    >;
+    const auto compareLimit = std::numeric_limits<typename CompareTime::rep>::max();
+
+    // Comparisons and duration division convert both operands to their common
+    // tick period. Bound those conversions too (not just the products above).
+    if (!std::isfinite(maxTime.count()) ||
+        maxTime.count() > compareLimit / ClockScale::num ||
+        (2 * fifteenSeconds).count() > compareLimit / BudgetScale::num) {
+        return;
+    }
+
+    std::size_t batchSize = maxPolys;
+
+    if (maxTime > (2 * fifteenSeconds)) {
+        batchSize = 2 * fifteenSeconds / timePerPoly;
+    } else if (maxTime > fifteenSeconds) {
+        batchSize = fifteenSeconds / timePerPoly;
+    }
+
+    if (batchSize == 0) {
+        return;
+    }
+
+    nThreads = threads;
+    polysPerThread = batchSize;
 }
 
 void Polynomial::FactorParallel(
