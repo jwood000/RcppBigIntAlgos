@@ -453,9 +453,11 @@ relation-storage refactor, then record its merge and release here.
 
 ## Relation storage retains unused polynomials and zero-parity columns
 
-Status: Planned; structural improvement before SIQS
+Status: Deferred beyond 1.1.1; implementation preserved on a separate local branch
 Priority: Foundational
 Evidence: Source inspection; performance gains have not been measured
+Checkpoint: `codex/relation-storage-checkpoint` (`5c73853`); see
+[SIQS_CHECKPOINT.md](SIQS_CHECKPOINT.md) for preserved work and recovery details.
 
 `GetNPrimes()` and `FactorSerial()` in
 [Polynomial.cpp](../../src/Polynomial.cpp) retain one GMP integer for every
@@ -476,8 +478,9 @@ partials sharing cofactor `L` contributes `S = q1*q2*L`. Unmatched partials
 still need their residual cofactors. Full exponents remain necessary for
 square-root reconstruction; their parities alone suffice for linear algebra.
 
-Next step: Establish fixed-input stage timings and memory measurements, then
-refactor while keeping MPQS operational. Check smooth, negative, and paired
+Next step: Resume and review the preserved refactor independently of SIQS.
+Establish fixed-input stage timings and memory measurements while keeping
+MPQS operational. Check smooth, negative, and paired
 relations, including pairs merged across workers. Verify reconstruction and
 multiplicities in serial/parallel modes. No permanent GMP entry should remain
 solely because an unsuccessful polynomial was attempted. This is the proposed
@@ -487,9 +490,12 @@ the representation itself.
 
 ## SIQS polynomial families and incremental roots
 
-Status: Planned research and implementation
+Status: Deferred beyond 1.1.1; experimental checkpoint has a known relation-quality regression
 Priority: Follow-on to the relation-storage work
-Evidence: Existing MPQS integration points and reference implementations
+Evidence: Experimental implementation and duplicate-relation diagnostics
+Checkpoint: `codex/siqs-experiment` (`f3de5d7`), based on the relation-storage
+checkpoint; see [SIQS_CHECKPOINT.md](SIQS_CHECKPOINT.md) for validation results
+and the unresolved duplicate-relation regression.
 
 [MultiPoly.cpp](../../src/MultiPoly.cpp) currently chooses `A = q^2` and
 initializes roots for every polynomial. SIQS can share setup across a family
@@ -514,11 +520,13 @@ including parity. Handle primes dividing `A` explicitly: current root setup
 assumes `A` is invertible modulo every factor-base prime. Preserve appropriate
 handling for `2`.
 
-Next step: Complete the relation refactor, compare updated roots against full
-recomputation/direct evaluation, and check emitted relations and final factor
-multiplicities. Compare serial SIQS against MPQS before parallelizing families.
-Keep double-large-prime cycles, bucket sieving, and replacement linear algebra
-as separate studies so the first performance comparison isolates SIQS.
+Next step: Address duplicate observations and review family selection while
+preserving the existing stopping policy. Recheck root updates, emitted relations,
+and factor reconstruction, then compare serial and parallel SIQS against MPQS.
+Do not increase relation targets merely to compensate for duplicate counts.
+Performance on inputs over 100 decimal digits remains unestablished. Keep
+double-large-prime cycles, bucket sieving, and replacement linear algebra as
+separate studies.
 
 References: [Msieve polynomial generation](https://github.com/radii/msieve/blob/master/mpqs/poly.c)
 and [FLINT SIQS interfaces](https://flintlib.org/doc/qsieve/index.html).
