@@ -68,6 +68,20 @@ test_that("primeFactorizeBig generates correct numbers with elliptic curve", {
                  test2[order(asNumeric(test2))])
 })
 
+test_that("primeFactorizeBig preserves exact ECM factors in serial and parallel", {
+    ## This fixed 25-digit input survives the initial bounded rho pass and
+    ## reaches ECM even though skipPolRho disables only extended rho.
+    expected <- as.bigz(c("1000000000039", "1000000000061"))
+    input <- prod(expected)
+
+    for (threads in c(1L, 2L)) {
+        factors <- primeFactorizeBig(input, nThreads = threads,
+                                     skipPolRho = TRUE, skipECM = FALSE)
+        expect_identical(factors, expected)
+        expect_identical(prod(factors), input)
+    }
+})
+
 test_that("primeFactorizeBig generates correct numbers with multiple threads", {
     capture.output(test <- nextprime(urand.bigz(2, 82, 8191)),
                    file = nullfile())

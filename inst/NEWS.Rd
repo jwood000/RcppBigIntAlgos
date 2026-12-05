@@ -35,6 +35,10 @@
     }
     \subsection{Improvements}{
         \itemize{
+            \item Reduced ECM scalar-traversal overhead by reading bits directly
+            while preserving curve calculations and search order.
+            \item Reduced Tonelli-Shanks polynomial setup work by using GMP's
+            Legendre symbol for the nonresidue search, preserving the selected roots.
             \item Simplified parallel polynomial batch timing to use floating-point
             seconds while retaining the existing work estimates, 15/30-second
             budgets, and serial fallback. Batch sizes can differ near timing boundaries.
