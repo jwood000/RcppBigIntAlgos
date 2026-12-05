@@ -46,14 +46,9 @@ void TonelliShanksC(
 
         TS_3 = 2;
         TS_8 = 1;
-        TS_9 = TS_0 / 2;
-        mpz_powm(TS_1.get_mpz_t(), TS_3.get_mpz_t(),
-                 TS_9.get_mpz_t(), p.get_mpz_t());
-
-        while (cmp(TS_1, 1) == 0) {
+        // The modulus is an odd prime; keep the same first nonresidue.
+        while (mpz_legendre(TS_3.get_mpz_t(), p.get_mpz_t()) == 1) {
             ++TS_3;
-            mpz_powm(TS_1.get_mpz_t(), TS_3.get_mpz_t(),
-                     TS_9.get_mpz_t(), p.get_mpz_t());
         }
 
         mpz_div_2exp(TS_9.get_mpz_t(), TS_0.get_mpz_t(), pow2);

@@ -137,6 +137,32 @@ Use fixed inputs for regressions and keep timing assertions out of correctness
 tests. For threaded algorithm changes, compare known factor lists and products
 in serial and parallel runs as appropriate to the changed path.
 
+## ECM bit traversal native regression checks
+
+Run the development-only [runner](test-ecm-bit-traversal.R) from the repository
+root:
+
+```sh
+Rscript --vanilla .github/development/test-ecm-bit-traversal.R [source-root]
+```
+
+The optional source root defaults to the working directory. The runner extracts
+`ecm_add()`, `ecm_double()`, and `ecm_multiply()` verbatim; unique source anchors
+must remain valid. It also compiles the same traversal against symbolic
+addition/doubling to independently verify scalar bit order and the number of
+ladder steps. Cases include zero and one, small scalars, powers of two and their
+neighbors across 32/64-bit boundaries, and sparse/dense/alternating scalars up
+to 65,000 bits. Fixed pre-change projective-coordinate fixtures check the actual
+curve arithmetic as well as the symbolic traversal.
+
+This runner uses the existing manual `cpp11::cpp_source()` prerequisites listed
+below. It adds no installed package entry point, CI job, or package dependency;
+`.github` remains excluded from the source archive. There are no timing
+assertions or sanitizers. The public regression in
+[testPrimeFactorizeBig.R](../../tests/testthat/testPrimeFactorizeBig.R) verifies
+exact factors and reconstruction of a fixed input with one and two threads.
+A baseline statistics run confirmed it survives initial rho and reaches ECM.
+
 ## Constrained Pollard rho native regression checks
 
 Run the internal helper checks from the repository root:
@@ -278,6 +304,36 @@ fresh-process runs of both builds using identical toolchains and flags, and
 compare complete outputs outside the timed call. Record medians and any
 cleanup cost; keep timing assertions out of correctness tests. Results and
 source revisions belong in [DEFERRED_ISSUES.md](DEFERRED_ISSUES.md).
+
+## Tonelli-Shanks native regression checks
+
+Run the internal root checks from the repository root:
+
+```sh
+Rscript --vanilla .github/development/test-tonelli-shanks.R
+```
+
+The [runner](test-tonelli-shanks.R) includes the current production
+`TonelliShanks.cpp` unchanged in a temporary `cpp11::cpp_source()` wrapper.
+It requires the manual development dependencies listed for the rho runner,
+plus GMP's headers and library. An optional source-root argument runs the
+same checks against another checkout; the helper declaration must be unique.
+
+The cases exhaust nonzero quadratic residues for odd primes through 257,
+with reduced and non-reduced inputs, and check their modular squares.
+Twenty-two exact-root fixtures recorded from baseline `6ff4e51` additionally
+cover all odd prime residue classes modulo 8, nonresidue searches requiring
+candidates up to 11, and 16-, 40-, and 101-digit prime moduli. These preserve
+which of the two roots the existing algorithm selects. The production change
+only replaces the Euler-criterion powers used to search for a nonresidue;
+the subsequent Tonelli-Shanks iterations remain unchanged.
+
+The existing fixed 162-bit semiprime regression in
+[testQuadraticSieve.R](../../tests/testthat/testQuadraticSieve.R) checks exact
+factors and reconstruction through MPQS in serial and parallel. The native
+runner supplies direct coverage of the root-selection branches; it adds no
+installed entry point and remains excluded from the package archive and CI.
+No timing assertion, sanitizer, or additional CI dependency is used.
 
 ## Native diagnostics and performance studies
 

@@ -153,8 +153,7 @@ void ecm_multiply(const mpz_class &k, const mpz_class &z1,
                   const mpz_class &c2, mpz_class &x1,
                   mpz_class &x2, const mpz_class &n, mpz_class &t1,
                   mpz_class &t2, mpz_class &t3, mpz_class &t4,
-                  mpz_class &q1, mpz_class &q2, mpz_class &b,
-                  mpz_class &test) {
+                  mpz_class &q1, mpz_class &q2) {
     q1 = x1;
     q2 = x2;
 
@@ -164,20 +163,11 @@ void ecm_multiply(const mpz_class &k, const mpz_class &z1,
     x1 = t1;
     x2 = t2;
 
-    b = k / 2;
-    test = -b;
-    test &= b;
+    // The initial points account for the leading bit; visit the rest in order.
+    for (mp_bitcnt_t bit = mpz_sizeinbase(k.get_mpz_t(), 2) - 1; bit > 0;) {
+        --bit;
 
-    while (cmp(b, test) > 0) {
-        b ^= test;
-        test = -b;
-        test &= b;
-    }
-
-    for (; cmp(b, 0) > 0; b /= 2) {
-        test = b & k;
-
-        if (cmp(test, 0)) {
+        if (mpz_tstbit(k.get_mpz_t(), bit)) {
             ecm_add(x1, x2, q1, q2, z1,
                     z2, n, t1, t2, t3, t4);
             q1 = t1;
@@ -205,9 +195,9 @@ void InnerLoop(std::size_t strt, std::size_t myEnd, const mpz_class &k,
                mpz_class &g, const mpz_class &n, std::vector<char> &res,
                int idx) {
 
-    mpz_class u, v, x, z, b, t;
+    mpz_class u, v, x, z, t;
     mpz_class x1, x2, c1, c2, q1, q2;
-    mpz_class t1, t2, t3, t4, t5;
+    mpz_class t1, t2, t3, t4;
 
     for (unsigned long int s = strt; s < myEnd; ++s) {
         u = s * s - 5;
@@ -227,7 +217,7 @@ void InnerLoop(std::size_t strt, std::size_t myEnd, const mpz_class &k,
         x2 = z;
 
         ecm_multiply(k, x1, x2, c1, c2, x, z,
-                     n, t1, t2, t3, t4, q1, q2, b, t5);
+                     n, t1, t2, t3, t4, q1, q2);
         g = gcd(q2, n);
 
         if (g > 1 && g < n) {
