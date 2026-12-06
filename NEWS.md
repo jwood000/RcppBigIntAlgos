@@ -13,10 +13,6 @@
 
 ## Improvements
 
-* Reduced Pollard rho iteration work by using absolute differences in batched GCD products.
-* Skipped zero-exponent terms during quadratic-sieve square-root reconstruction.
-* Reduced temporary GMP allocations in ECM point addition by reusing existing scratch integers.
-* Avoided repeated exponentiation during divisor generation by building consecutive prime powers incrementally.
 * Use GMP exact division where trial division, Pollard rho, and directly tested quadratic-sieve candidates have already established divisibility.
 * Avoided redundant exponentiation during perfect-power reduction by using GMP's exact-root result, preserving reduced bases and multiplicities.
 * Reduced quadratic-sieve dependency-search work by skipping unselected basis rows and accumulating factor exponents in matrix row order, preserving sampled dependencies and reconstruction.

@@ -101,8 +101,8 @@ void PollardRhoWithConstraint(
                 x = (x * x) % n + a;
                 t = z - x;
 
-                // The sign of each difference does not affect gcd(p, n).
-                mpz_abs(t.get_mpz_t(), t.get_mpz_t());
+                // Need to guarantee that t is positive so we must use mpz_mod
+                mpz_mod(t.get_mpz_t(), t.get_mpz_t(), n.get_mpz_t());
                 p *= t;
                 p %= n;
 

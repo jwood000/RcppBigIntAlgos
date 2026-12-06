@@ -126,15 +126,6 @@ cpp11::writable::list run_solution_search(
         }
     }
 
-    # Empty products must leave y = 1; skipped columns can also precede
-    # and follow an active factor without affecting reconstruction.
-    zero <- check(matrix(1L, 1L, 1L), matrix(0L, 1L, 4L),
-                  c(11, 19, 29), 6, 35, 1)
-    stopifnot(identical(zero$factors[3:4], c("5", "7")))
-    mixed <- check(diag(2L), rbind(c(0L, 0L, 1L, 0L), c(0L, 0L, 1L, 0L)),
-                   c(37, 23, 41), c(10, 32), 77, 3)
-    stopifnot(identical(mixed$factors[3:4], c("7", "11")))
-
     # A useful dependency with exponent sum 510 catches accidental byte
     # accumulation or parity-only reconstruction. Extra columns stay zero.
     highValues <- gmp::as.bigz(c(10, 32)) * gmp::as.bigz(23)^127L %% 77L

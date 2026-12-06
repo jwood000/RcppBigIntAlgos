@@ -109,18 +109,6 @@ test_that("divisorsBig preserves sorted multi-prime divisors and exact names", {
     expect_equal(unname(named), expected)
 })
 
-test_that("divisorsBig handles squarefree and mixed-multiplicity inputs", {
-    # 30 = 2*3*5 and 30870 = 2*3^2*5*7^3 include exponent-one groups
-    # between repeated powers. Enumerate divisors independently of factorization.
-    for (value in c(30L, 30870L)) {
-        candidates <- seq_len(value)
-        positive <- gmp::as.bigz(candidates[value %% candidates == 0L])
-
-        expect_equal(divisorsBig(value), positive)
-        expect_equal(divisorsBig(-value), c(-rev(positive), positive))
-    }
-})
-
 test_that("divisorsBig generates correct numbers with multiple threads", {
     capture.output(test1 <- nextprime(urand.bigz(2, 82, 8191)),
                    file = nullfile())

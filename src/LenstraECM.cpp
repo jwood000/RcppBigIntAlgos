@@ -98,19 +98,13 @@ std::vector<unsigned long int> GenerateNPrimes(std::size_t limit) {
     return myps;
 }
 
-// Scratch arguments t1-t4 must be distinct from each other and all inputs.
 void ecm_add(const mpz_class &x1, const mpz_class &x2, const mpz_class &y1,
              const mpz_class &y2, const mpz_class &z1, const mpz_class &z2,
              const mpz_class &n, mpz_class &t1, mpz_class &t2,
              mpz_class &t3, mpz_class &t4) {
 
-    // Reuse the caller's scratch space for both products' intermediate sums.
-    t1 = x1 - x2;
-    t3 = y1 + y2;
-    t1 *= t3;
-    t2 = x1 + x2;
-    t4 = y1 - y2;
-    t2 *= t4;
+    t1 = (x1 - x2) * (y1 + y2);
+    t2 = (x1 + x2) * (y1 - y2);
     t3 = t1 + t2;
     t4 = t1 - t2;
 
