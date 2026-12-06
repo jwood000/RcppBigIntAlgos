@@ -163,6 +163,29 @@ assertions or sanitizers. The public regression in
 exact factors and reconstruction of a fixed input with one and two threads.
 A baseline statistics run confirmed it survives initial rho and reaches ECM.
 
+The runner also checks point addition against independent exact R/GMP
+arithmetic, including negative and zero differences and large operands.
+An additional sequence retains the same four scratch objects across nine
+additions with alternating operand sizes, signs, and zeros, checking every
+result independently. All scratch arguments must be distinct from each other
+and from the helper inputs; both production call sites satisfy this contract.
+For a development-only allocation comparison, run this in a fresh serial
+R process:
+
+```sh
+Rscript --vanilla .github/development/test-ecm-allocations.R [source-root]
+```
+
+The [allocation runner](test-ecm-allocations.R) extracts the production ECM
+helpers and reuses the divisor allocation-counter callbacks. After warmup,
+it reports allocation/reallocation/free counts for three repeated 4,096-bit
+scalar multiplications at 335-, 666-, and 1,001-bit moduli. The local
+scratch-reuse comparison reduced 24,570 allocation/free pairs per fixture
+to zero, with no reallocations in either version. These observations are
+not portable thresholds or end-to-end timing results. The existing manual
+dependencies and extraction-anchor requirements apply; no CI dependency or
+installed entry point is added.
+
 ## Exact-division native regression checks
 
 Run the development-only [runner](test-exact-division.R) from the repository
@@ -229,6 +252,13 @@ the returned residual. They check exact residuals and prime multiplicities,
 reconstruction, multipliers `1`, `2`, `3`, and `6`, and preservation of existing
 factor entries. The iteration limit retains its existing per-call semantics;
 it is not a global operation budget.
+
+The same regressions cover replacing difference reductions with absolute
+values in Pollard rho. Signs do not affect the accumulated product's GCD;
+its existing modular reduction remains. A development comparison produced
+identical factorization snapshots and constrained-rho difference/GCD traces,
+including negative and zero differences, partial budgets, and resumption.
+No performance threshold is asserted.
 
 An optional source-root argument runs the same tests against another checkout:
 
@@ -346,6 +376,13 @@ compare complete outputs outside the timed call. Record medians and any
 cleanup cost; keep timing assertions out of correctness tests. Results and
 source revisions belong in [DEFERRED_ISSUES.md](DEFERRED_ISSUES.md).
 
+The divisor regression suite also checks squarefree and mixed-multiplicity
+inputs against direct integer divisibility enumeration, including negative
+results. Existing exact prime-power and three-prime fixtures cover multiword
+values, resets between prime bases, and sorted output. The incremental-power
+implementation returned zero outstanding GMP allocations in all 18 diagnostic
+measurements, matching the baseline.
+
 ## Tonelli-Shanks native regression checks
 
 Run the internal root checks from the repository root:
@@ -396,6 +433,10 @@ exponents with column sums, then independently reconstructs the GCD result.
 Cases cover empty selections, overlapping basis rows and XOR cancellation,
 useful and trivial dependencies, odd parity including the sign column,
 rectangular matrices, zero columns, and full exponent sums exceeding 255.
+The zero-exponent cases include an all-zero exponent vector (the empty
+product must remain one) and inactive columns before and after an active
+factor. All 172 cases pass against both the baseline and the version that
+skips zero-exponent reconstruction work.
 Unsigned-long boundary masks also check that higher basis rows remain
 unselected under the existing sampling policy. Every call verifies that only
 its designated thread's result and factor slots can change.

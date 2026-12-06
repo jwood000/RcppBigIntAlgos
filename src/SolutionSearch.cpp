@@ -122,6 +122,10 @@ void GetSolution(const std::vector<std::uint8_t> &freeMat,
             }
 
             for (std::size_t j = 0; j < yExponents.size(); ++j) {
+                if (yExponents[j] == 0) {
+                    continue;
+                }
+
                 mpz_pow_ui(mpzTemp1.get_mpz_t(),
                            mpzFacBase[j].get_mpz_t(), yExponents[j]);
                 yMpz *= mpzTemp1;

@@ -76,7 +76,8 @@ void PollardRho(mpz_class &n, unsigned long int a,
                 x = (x * x) % n + a;
                 t = z - x;
 
-                mpz_mod(t.get_mpz_t(), t.get_mpz_t(), n.get_mpz_t());
+                // The sign of each difference does not affect gcd(p, n).
+                mpz_abs(t.get_mpz_t(), t.get_mpz_t());
                 p *= t;
                 p %= n;
 

@@ -65,6 +65,25 @@ cpp11::writable::strings ecm_coordinates(std::string scalar, std::string modulus
                              t1, t2, t3, t4, q1, q2);
     return {x.get_str(), z.get_str(), q1.get_str(), q2.get_str()};
 }
+
+[[cpp11::register]]
+cpp11::writable::strings ecm_add_coordinates(cpp11::strings values) {
+    if (values.size() == 0 || values.size() % 7 != 0)
+        throw std::runtime_error("Expected groups of seven ECM inputs");
+    cpp11::writable::strings result(2 * (values.size() / 7));
+    // Retain the same scratch objects as operand sizes grow and shrink.
+    mpz_class t1 = 17, t2 = -23, t3 = 41, t4 = -59;
+    for (R_xlen_t i = 0; i < values.size(); i += 7) {
+        const mpz_class x1{std::string(values[i])}, x2{std::string(values[i + 1])};
+        const mpz_class y1{std::string(values[i + 2])}, y2{std::string(values[i + 3])};
+        const mpz_class z1{std::string(values[i + 4])}, z2{std::string(values[i + 5])};
+        const mpz_class n{std::string(values[i + 6])};
+        arithmetic::ecm_add(x1, x2, y1, y2, z1, z2, n, t1, t2, t3, t4);
+        result[2 * (i / 7)] = t1.get_str();
+        result[2 * (i / 7) + 1] = t2.get_str();
+    }
+    return result;
+}
 '
     code <- paste(c(
         '#include <cpp11.hpp>', '#include <gmpxx.h>', '#include <stdexcept>',
@@ -114,8 +133,42 @@ cpp11::writable::strings ecm_coordinates(std::string scalar, std::string modulus
         stopifnot(identical(native$ecm_coordinates(fixtures[i, 2], fixtures[i, 1]),
                             expected))
     }
-    cat(sprintf("Passed %d ECM traversal cases and %d coordinate fixtures.\n",
-                length(cases), nrow(fixtures)))
+
+    # Check addition independently of scalar traversal. Include zero/negative
+    # differences and large coordinates to exercise scratch reuse and signs.
+    addition <- list(c(7, 3, 11, 5, 13, 17, 1000003),
+                     c(-7, 3, 11, -5, -13, 17, 1000003),
+                     c(7, -3, -11, 5, 13, -17, 1000003),
+                     c(7, 7, 11, 11, 13, 17, 1000003),
+                     c(7, -7, 11, -11, 13, 17, 1000003),
+                     c(7, 3, 11, 5, 0, 0, 1000003))
+    addition <- lapply(addition, as.character)
+    for (bits in c(334L, 665L, 1000L)) {
+        big <- two^bits
+        addition <- c(addition, list(as.character(c(
+            big - 17L, big %/% 3L, -big + 29L, big %/% 5L,
+            big %/% 7L, -big %/% 11L, big + 267L
+        ))))
+    }
+    expected <- lapply(addition, function(values) {
+        z <- gmp::as.bigz(values)
+        a <- (z[1L] - z[2L]) * (z[3L] + z[4L])
+        b <- (z[1L] + z[2L]) * (z[3L] - z[4L])
+        as.character(c((z[6L] * (a + b)^2L) %% z[7L],
+                       (z[5L] * (a - b)^2L) %% z[7L]))
+    })
+    for (i in seq_along(addition)) {
+        stopifnot(identical(native$ecm_add_coordinates(addition[[i]]), expected[[i]]))
+    }
+    # Alternate small and large operands, signs, and zeros without resetting
+    # any scratch object; check every output in the sequence independently.
+    sequence <- c(1L, 9L, 2L, 8L, 4L, 7L, 6L, 9L, 1L)
+    stopifnot(identical(native$ecm_add_coordinates(
+        unlist(addition[sequence], use.names = FALSE)),
+        unlist(expected[sequence], use.names = FALSE)))
+    cat(sprintf(paste0("Passed %d ECM traversal cases, %d coordinate fixtures, ",
+                       "%d addition cases, and %d additions sharing scratch.\n"),
+                length(cases), nrow(fixtures), length(addition), length(sequence)))
 }
 
 args <- commandArgs(trailingOnly = TRUE)
