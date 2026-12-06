@@ -143,7 +143,8 @@ namespace MPQS {
                 for (std::size_t j = 0; j < strt; ++j) {
                     while (mpz_divisible_ui_p(IntVal.get_mpz_t(),
                                               facBase[j])) {
-                        IntVal /= facBase[j];
+                        mpz_divexact_ui(IntVal.get_mpz_t(),
+                                        IntVal.get_mpz_t(), facBase[j]);
                         primeIndexVec.push_back(j + 1);
                     }
                 }

@@ -80,10 +80,12 @@ void GetSolution(const std::vector<std::uint8_t> &freeMat,
     res[threadInd] = 0;
 
     for (std::size_t i = 0; i < freeVariables.size(); ++i) {
+        if (!posAns[i]) {
+            continue;
+        }
+
         for (std::size_t k = 0, j = i * nCols; k < nCols; ++k, ++j) {
-            if (freeMat[j]) {
-                posVec[k] ^= posAns[i];
-            }
+            posVec[k] ^= freeMat[j];
         }
     }
 
@@ -97,11 +99,13 @@ void GetSolution(const std::vector<std::uint8_t> &freeMat,
         std::size_t myCheck = 0;
         std::vector<std::size_t> yExponents(matNCols, 0);
 
-        for (std::size_t j = 0; j < matNCols; ++j) {
-            for (const auto aV: ansVec) {
+        for (const auto aV: ansVec) {
+            for (std::size_t j = 0; j < matNCols; ++j) {
                 yExponents[j] += mat[aV * matNCols + j];
             }
+        }
 
+        for (std::size_t j = 0; j < matNCols; ++j) {
             myCheck += (yExponents[j] % 2u);
             yExponents[j] >>= 1;
         }

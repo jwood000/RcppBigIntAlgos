@@ -163,6 +163,47 @@ assertions or sanitizers. The public regression in
 exact factors and reconstruction of a fixed input with one and two threads.
 A baseline statistics run confirmed it survives initial rho and reaches ECM.
 
+## Exact-division native regression checks
+
+Run the development-only [runner](test-exact-division.R) from the repository
+root:
+
+```sh
+Rscript --vanilla .github/development/test-exact-division.R [source-root] [results.rds]
+Rscript --vanilla .github/development/test-constrained-rho.R [source-root]
+```
+
+The exact-division runner extracts the production trial-division and Pollard
+rho helpers, and compiles the actual MPQS polynomial collector with its sieve
+and Tonelli–Shanks helpers. Unique extraction anchors must remain valid.
+Temporary wrappers check divisibility independently before each changed exact
+division. The 17 factorization cases check known prime multiplicities and
+reconstruction, including repeated powers, prime residuals, recursive splits,
+and unit inputs. Six MPQS collections exercise 72 polynomials over small and
+79-digit inputs, negative candidates, repeated factors, and multiple sieve
+segments. All smooth, paired, and unmatched relations are checked modulo the
+input. The separate constrained-rho runner retains its 88 partial-progress,
+resumption, multiplier, and pre-existing-factor checks.
+
+For a full before/after comparison, run the exact-division script against each
+source tree in separate R processes, supplying different result-file paths.
+Compare them with `identical(readRDS(before), readRDS(after))`. These snapshots
+include factor lists, multiplicities, residuals, and every collected relation;
+diagnostic call counts are excluded. Both versions must also pass the
+mathematical checks. The current fixtures produced identical snapshots before
+and after the substitution, with 4,840 checked unsigned divisions and 46
+checked big-integer divisions in the updated helpers.
+
+Only divisions immediately justified by a GMP divisibility predicate or GCD
+are changed. The root-guided MPQS `do` loop retains general division: exactness
+at root-offset boundaries needs separate investigation. A helper-level
+counterexample exists when an odd sieve prime divides the interval's lower
+bound; no public API reproduction has been established. These fixtures use a
+power-of-two lower bound and do not claim coverage of that separate issue.
+
+This runner uses the existing manual `cpp11::cpp_source()` prerequisites below.
+It adds no package entry point, CI dependency, timing assertion, or sanitizer.
+
 ## Constrained Pollard rho native regression checks
 
 Run the internal helper checks from the repository root:
@@ -334,6 +375,64 @@ factors and reconstruction through MPQS in serial and parallel. The native
 runner supplies direct coverage of the root-selection branches; it adds no
 installed entry point and remains excluded from the package archive and CI.
 No timing assertion, sanitizer, or additional CI dependency is used.
+
+## Solution-search native regression checks
+
+Run the internal dependency checks from the repository root:
+
+```sh
+Rscript --vanilla .github/development/test-solution-search.R [source-root]
+```
+
+The [runner](test-solution-search.R) extracts `MyIntToBit()` and `GetSolution()`
+verbatim from production source and compiles them in a temporary
+`cpp11::cpp_source()` wrapper. All extraction anchors must remain unique;
+an optional source root permits the same cases to check the baseline. It
+uses the manual development dependencies listed for the rho runner and GMP's
+headers and library, without an installed test entry point or CI changes.
+
+The R oracle computes selection with matrix multiplication modulo two and
+exponents with column sums, then independently reconstructs the GCD result.
+Cases cover empty selections, overlapping basis rows and XOR cancellation,
+useful and trivial dependencies, odd parity including the sign column,
+rectangular matrices, zero columns, and full exponent sums exceeding 255.
+Unsigned-long boundary masks also check that higher basis rows remain
+unselected under the existing sampling policy. Every call verifies that only
+its designated thread's result and factor slots can change.
+
+The existing fixed 162-bit serial/parallel MPQS regression supplies public
+integration coverage. The native runner remains development-only and excluded
+from the package archive and CI. It makes no timing assertions and does not
+change or test a wider dependency-sampling policy.
+
+## Perfect-power native regression checks
+
+Run the internal reduction checks from the repository root:
+
+```sh
+Rscript --vanilla .github/development/test-perfect-powers.R [source-root]
+```
+
+The [runner](test-perfect-powers.R) extracts `GetPower()` verbatim and includes
+its production prime table in a temporary `cpp11::cpp_source()` wrapper.
+Both extraction anchors must remain unique. It uses the manual development
+dependencies listed for the rho runner and GMP's headers and library; an
+optional source root permits the same checks against the baseline.
+
+Expected primitive bases and maximal exponents follow from known prime
+factorizations, rather than another copy of the root-search algorithm.
+Cases cover mixed and repeated prime exponents, nested powers, non-powers
+adjacent to small powers, and powers of a 120-digit composite base. Exponents
+3989, 4001, and 8002 exercise the prime-table boundary and fallback search.
+Every case checks the reduced base, returned exponent, and reconstruction.
+Zero, one, and negative inputs are outside this internal helper's calling
+contract and are not passed to it.
+
+The existing public perfect-power multiplicity regressions provide package
+integration coverage. This optimization uses `mpz_root()`'s exactness return
+without changing the search or multiplier propagation. The native runner is
+excluded from package archives and CI and has no timing assertions, sanitizer,
+new CI dependencies, or installed test entry point.
 
 ## Native diagnostics and performance studies
 

@@ -41,12 +41,12 @@ void TrialDivision(mpz_class &t, std::vector<mpz_class> &factors,
                 break;
             }
         } else {
-            t /= p;
+            mpz_divexact_ui(t.get_mpz_t(), t.get_mpz_t(), p);
             factors.push_back(p);
             myLens.push_back(1);
 
             while (mpz_divisible_ui_p(t.get_mpz_t(), p)) {
-                t /= p;
+                mpz_divexact_ui(t.get_mpz_t(), t.get_mpz_t(), p);
                 ++myLens.back();
             }
 
@@ -108,7 +108,8 @@ void PollardRho(mpz_class &n, unsigned long int a,
             t = gcd(z - y, n);
         } while (t == 1);
 
-        n /= t;	/* divide by t, before t is overwritten */
+        // Divide by t before the recursive call can overwrite it.
+        mpz_divexact(n.get_mpz_t(), n.get_mpz_t(), t.get_mpz_t());
 
         if (mpz_probab_prime_p(t.get_mpz_t(), MR_REPS) == 0) {
             PollardRho(t, a + 1, factors, myLens);
@@ -117,7 +118,7 @@ void PollardRho(mpz_class &n, unsigned long int a,
             myLens.push_back(1);
 
             while (mpz_divisible_p(n.get_mpz_t(), t.get_mpz_t())) {
-                n /= t;
+                mpz_divexact(n.get_mpz_t(), n.get_mpz_t(), t.get_mpz_t());
                 ++myLens.back();
             }
         }

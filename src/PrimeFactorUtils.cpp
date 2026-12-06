@@ -16,22 +16,14 @@ std::size_t GetPower(mpz_class &nMpz) {
     std::size_t myPow = 1;
 
     for (std::size_t i = 0; i < primesDiffPR.size(); ) {
-        mpz_root(testRoot.get_mpz_t(), nMpz.get_mpz_t(), p);
-        mpz_pow_ui(testRoot.get_mpz_t(), testRoot.get_mpz_t(), p);
-
-        if (cmp(testRoot, nMpz) == 0) {
+        if (mpz_root(testRoot.get_mpz_t(), nMpz.get_mpz_t(), p)) {
             std::size_t powPrime = p;
             bool keepGoing = true;
 
             // Determine if root is a power of a prime
             while (keepGoing) {
                 powPrime *= p;
-                mpz_root(testRoot.get_mpz_t(), nMpz.get_mpz_t(), powPrime);
-                mpz_pow_ui(
-                    testRoot.get_mpz_t(), testRoot.get_mpz_t(), powPrime
-                );
-
-                if (cmp(testRoot, nMpz) != 0) {
+                if (!mpz_root(testRoot.get_mpz_t(), nMpz.get_mpz_t(), powPrime)) {
                     keepGoing = false;
                 }
             }
@@ -53,22 +45,14 @@ std::size_t GetPower(mpz_class &nMpz) {
         mpz_class myNextP = static_cast<int>(p);
 
         for (;;) {
-            mpz_root(testRoot.get_mpz_t(), nMpz.get_mpz_t(), p);
-            mpz_pow_ui(testRoot.get_mpz_t(), testRoot.get_mpz_t(), p);
-
-            if (cmp(testRoot, nMpz) == 0) {
+            if (mpz_root(testRoot.get_mpz_t(), nMpz.get_mpz_t(), p)) {
                 std::size_t powPrime = p;
                 bool keepGoing = true;
 
                 // Determine if root is a power of a prime
                 while (keepGoing) {
                     powPrime *= p;
-                    mpz_root(testRoot.get_mpz_t(), nMpz.get_mpz_t(), powPrime);
-                    mpz_pow_ui(
-                        testRoot.get_mpz_t(), testRoot.get_mpz_t(), powPrime
-                    );
-
-                    if (cmp(testRoot, nMpz) != 0) {
+                    if (!mpz_root(testRoot.get_mpz_t(), nMpz.get_mpz_t(), powPrime)) {
                         keepGoing = false;
                     }
                 }
@@ -156,7 +140,8 @@ void PollardRhoWithConstraint(
             t = gcd(z - y, n);
         } while (cmp(t, 1) == 0);
 
-        n /= t;	/* divide by t, before t is overwritten */
+        // Divide by t before the recursive call can overwrite it.
+        mpz_divexact(n.get_mpz_t(), n.get_mpz_t(), t.get_mpz_t());
 
         if (mpz_probab_prime_p(t.get_mpz_t(), MR_REPS) == 0) {
             PollardRhoWithConstraint(t, a + 1, factors,
@@ -173,7 +158,7 @@ void PollardRhoWithConstraint(
             myLens.push_back(powMultiplier);
 
             while (mpz_divisible_p(n.get_mpz_t(), t.get_mpz_t())) {
-                n /= t;
+                mpz_divexact(n.get_mpz_t(), n.get_mpz_t(), t.get_mpz_t());
                 myLens.back() += powMultiplier;
             }
         }
