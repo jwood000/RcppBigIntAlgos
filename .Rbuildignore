@@ -4,6 +4,7 @@
 readme_script.R
 SO_factorize.R
 ^\.github$
+^\.codacy\.yml$
 LICENSE
 .covrignore
 scripts/*

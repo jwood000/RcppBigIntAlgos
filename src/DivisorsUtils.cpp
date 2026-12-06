@@ -178,17 +178,19 @@ SEXP FactorNum(mpz_class &val, std::size_t nThreads,
 
         std::vector<mpz_class> myMPZ(numFacs);
         mpz_class myPow;
+        myMPZ[0] = 1;
 
-        for (std::size_t i = 0; i <= lengths[0]; ++i) {
-            mpz_pow_ui(myMPZ[i].get_mpz_t(), primeFacs[0].get_mpz_t(), i);
+        for (std::size_t i = 1; i <= lengths[0]; ++i) {
+            myMPZ[i] = myMPZ[i - 1] * primeFacs[0];
             myIndex[i] = i;
         }
 
         for (std::size_t j = 1, facSize = 1; j < lengths.size(); ++j) {
             facSize *= (lengths[j - 1] + 1);
+            myPow = 1;
 
             for (std::size_t i = 1; i <= lengths[j]; ++i) {
-                mpz_pow_ui(myPow.get_mpz_t(), primeFacs[j].get_mpz_t(), i);
+                myPow *= primeFacs[j];
 
                 for (std::size_t k = 0, ind = i * facSize; k < facSize; ++k) {
                     myMPZ[ind + k] = myPow * myMPZ[myIndex[k]];
