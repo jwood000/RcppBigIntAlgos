@@ -35,6 +35,14 @@
     }
     \subsection{Improvements}{
         \itemize{
+            \item Reduced Pollard rho iteration work by using absolute differences in
+            batched GCD products.
+            \item Skipped zero-exponent terms during quadratic-sieve square-root
+            reconstruction.
+            \item Reduced temporary GMP allocations in ECM point addition by reusing
+            existing scratch integers.
+            \item Avoided repeated exponentiation during divisor generation by
+            building consecutive prime powers incrementally.
             \item Use GMP exact division where trial division, Pollard rho, and
             directly tested quadratic-sieve candidates have already established
             divisibility.
