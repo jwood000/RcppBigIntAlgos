@@ -13,6 +13,9 @@
 
 ## Improvements
 
+* Use GMP exact division where trial division, Pollard rho, and directly tested quadratic-sieve candidates have already established divisibility.
+* Avoided redundant exponentiation during perfect-power reduction by using GMP's exact-root result, preserving reduced bases and multiplicities.
+* Reduced quadratic-sieve dependency-search work by skipping unselected basis rows and accumulating factor exponents in matrix row order, preserving sampled dependencies and reconstruction.
 * Reduced ECM scalar-traversal overhead by reading bits directly while preserving curve calculations and search order.
 * Reduced Tonelli–Shanks polynomial setup work by using GMP's Legendre symbol for the nonresidue search, preserving the selected roots.
 * Simplified parallel polynomial batch timing to use floating-point seconds while retaining the existing work estimates, 15/30-second budgets, and serial fallback. Batch sizes can differ near timing boundaries.

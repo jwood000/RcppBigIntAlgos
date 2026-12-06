@@ -35,6 +35,14 @@
     }
     \subsection{Improvements}{
         \itemize{
+            \item Use GMP exact division where trial division, Pollard rho, and
+            directly tested quadratic-sieve candidates have already established
+            divisibility.
+            \item Avoided redundant exponentiation during perfect-power reduction
+            by using GMP's exact-root result, preserving reduced bases and multiplicities.
+            \item Reduced quadratic-sieve dependency-search work by skipping
+            unselected basis rows and accumulating factor exponents in matrix row
+            order, preserving sampled dependencies and reconstruction.
             \item Reduced ECM scalar-traversal overhead by reading bits directly
             while preserving curve calculations and search order.
             \item Reduced Tonelli-Shanks polynomial setup work by using GMP's
