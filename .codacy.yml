@@ -1,0 +1,13 @@
+---
+exclude_paths:
+  - "ai_git_helpers/**"
+  - "docs/**"
+  - "vignettes/**"
+  - "man/**"
+  - ".github/**"
+  - ".git"
+  - "dev/**"
+  - ".Rproj.user/**"
+  - ".Rdata"
+  - "AGENTS.md"
+  - ".Rhistory"
