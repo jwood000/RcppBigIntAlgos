@@ -30,7 +30,7 @@ void ProcessFreeMat(const std::vector<std::bitset<wordSize>> &nullMat,
 void GetSolution(const std::vector<BasisMask> &freeMat,
                  const std::vector<std::uint8_t> &mat,
                  const std::vector<mpz_class> &mpzFacBase,
-                 const std::vector<mpz_class> &testInterval,
+                 const RelationIntervals &testInterval,
                  std::vector<mpz_class> &factors, const mpz_class &myNum,
                  std::size_t nCols, std::size_t matNCols, BasisMask ind,
                  std::size_t threadInd, std::vector<char> &res) {
@@ -62,6 +62,7 @@ void GetSolution(const std::vector<BasisMask> &freeMat,
 
         if (myCheck == 0) {
             mpz_class mpzTemp1, mpzTemp2, mpzMin, xMpz, yMpz;
+            const std::size_t exactPowerBits = 4 * mpz_sizeinbase(myNum.get_mpz_t(), 2);
             xMpz = 1;
             yMpz = 1;
 
@@ -75,8 +76,17 @@ void GetSolution(const std::vector<BasisMask> &freeMat,
                     continue;
                 }
 
-                mpz_pow_ui(mpzTemp1.get_mpz_t(),
-                           mpzFacBase[j - 1].get_mpz_t(), yExponents[j]);
+                // Keep small powers exact; use modular exponentiation once the
+                // estimate exceeds four times the modulus bit length.
+                if (yExponents[j] > 2 && yExponents[j] > exactPowerBits /
+                        mpz_sizeinbase(mpzFacBase[j - 1].get_mpz_t(), 2)) {
+                    mpz_powm_ui(mpzTemp1.get_mpz_t(),
+                                mpzFacBase[j - 1].get_mpz_t(), yExponents[j],
+                                myNum.get_mpz_t());
+                } else {
+                    mpz_pow_ui(mpzTemp1.get_mpz_t(),
+                               mpzFacBase[j - 1].get_mpz_t(), yExponents[j]);
+                }
                 yMpz *= mpzTemp1;
                 yMpz %= myNum;
             }
@@ -105,10 +115,10 @@ void GetSolution(const std::vector<BasisMask> &freeMat,
     }
 }
 
-void SolutionSearch(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
+void SolutionSearchIntervals(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
                     std::size_t matNCols, const mpz_class &myNum,
                     const std::vector<mpz_class> &mpzFacBase,
-                    const std::vector<mpz_class> &testInterval,
+                    const RelationIntervals &testInterval,
                     std::vector<mpz_class> &factors,
                     std::size_t nThreads, bool bShowStats) {
 
@@ -120,6 +130,12 @@ void SolutionSearch(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
         TwoColumnStats(
             std::chrono::steady_clock::now() - t0, matNCols, matNRows
         );
+    }
+
+    // No relation columns means there can be no dependency.
+    if (matNRows == 0) {
+        if (bShowStats) Rprintf("\n\n");
+        return;
     }
 
     const std::size_t matSize = mat.size();
@@ -173,7 +189,7 @@ void SolutionSearch(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
     const std::size_t newNrow =  nullMat.size() / adjustedCols;
     std::vector<std::size_t> freeVariables;
 
-    if (nCols > newNrow && newNrow > 0) {
+    if (nCols > newNrow) {
         for (std::size_t i = newNrow; i < nCols; ++i) {
             freeVariables.push_back(myCols[i]);
         }
@@ -193,6 +209,10 @@ void SolutionSearch(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
         }
 
         ProcessFreeMat(nullMat, myCols, freeMat, newNrow, nCols);
+
+        // Only the packed basis is needed during dependency reconstruction.
+        std::vector<std::bitset<wordSize>>().swap(nullMat);
+        std::vector<std::size_t>().swap(myCols);
         mpz_class cppNum(myNum);
 
         // Saturate before shifting by the mask width or more.
@@ -201,9 +221,12 @@ void SolutionSearch(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
             std::numeric_limits<BasisMask>::max() :
             (BasisMask{1} << lenFree) - BasisMask{1};
 
-        const std::size_t sampSize = nThreads * (
-            ((myLim > oneThousand) ? oneThousand : myLim
-        ) / nThreads);
+        const std::size_t attemptLimit = std::min<BasisMask>(myLim, oneThousand);
+        // Public callers reject zero; keep the native helper safe as well.
+        const std::size_t activeThreads = std::max<std::size_t>(
+            1, std::min(nThreads, attemptLimit)
+        );
+        const std::size_t sampSize = activeThreads * (attemptLimit / activeThreads);
 
         bool bSuccess = false;
         std::mt19937 mersenne_engine(42);
@@ -222,14 +245,14 @@ void SolutionSearch(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
             );
         }
 
-        if (nThreads > 1) {
-            std::vector<mpz_class> vecFactors(nThreads * 2);
-            std::vector<char> res(nThreads);
+        if (activeThreads > 1) {
+            std::vector<mpz_class> vecFactors(activeThreads * 2);
+            std::vector<char> res(activeThreads);
 
             for (std::size_t i = 0; i < sampSize && !bSuccess;) {
                 std::vector<std::thread> myThreads;
 
-                for (std::size_t thrd = 0; thrd < nThreads; ++thrd, ++i) {
+                for (std::size_t thrd = 0; thrd < activeThreads; ++thrd, ++i) {
                     myThreads.emplace_back(
                         std::cref(GetSolution), std::cref(freeMat),
                         std::cref(mat),
@@ -248,7 +271,7 @@ void SolutionSearch(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
                                        [](char v) {return v;});
             }
 
-            for (std::size_t j = 0; j < nThreads; ++j) {
+            for (std::size_t j = 0; j < activeThreads; ++j) {
                 if (res[j]) {
                     factors[0] = vecFactors[j * 2];
                     factors[1] = vecFactors[j * 2 + 1];
@@ -270,4 +293,14 @@ void SolutionSearch(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
         TwoColumnStats(std::chrono::steady_clock::now() - t0, nRows, nCols);
         Rprintf("\n\n");
     }
+}
+
+void SolutionSearch(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
+                    std::size_t matNCols, const mpz_class &myNum,
+                    const std::vector<mpz_class> &mpzFacBase,
+                    const std::vector<mpz_class> &testInterval,
+                    std::vector<mpz_class> &factors,
+                    std::size_t nThreads, bool bShowStats) {
+    SolutionSearchIntervals(mat, matNRows, matNCols, myNum, mpzFacBase,
+                   RelationIntervals(testInterval), factors, nThreads, bShowStats);
 }

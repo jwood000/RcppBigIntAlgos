@@ -497,7 +497,6 @@ void Polynomial::GetSolution(
     for (std::size_t i = 0, j = setInd; i < coFactorInd; ++i, ++j)
         nonTrivialFacs[j] = uniLargeCoFacs[i];
 
-    std::vector<mpz_class> newTestInt(nRows);
     std::vector<std::uint8_t> mat(nRows * nCols, 0u);
 
     for (std::size_t r = 0, row = 0; r < nSmooth; ++r, row += nCols) {
@@ -509,12 +508,10 @@ void Polynomial::GetSolution(
              it != powsOfSmooths[r].end(); ++it) {
             ++mat[row + *it];
         }
-
-        newTestInt[r] = smoothInterval[r];
     }
 
-    for (std::size_t i = 0, r = nSmooth,
-         row = nCols * nSmooth; i < nPartial; ++i, ++r, row += nCols) {
+    for (std::size_t i = 0, row = nCols * nSmooth;
+         i < nPartial; ++i, row += nCols) {
 
         // Remap the powers corresponding to powers not contained in facBase
         for (std::size_t j = 0; j < bigFacsFOUR; ++j) {
@@ -528,9 +525,9 @@ void Polynomial::GetSolution(
 
         // We must add one to account for negative values
         mat[row + nonTrivSize + coFactorIndexVec[i] + 1] += bigFacsTWO;
-        newTestInt[r] = partialInterval[i];
     }
 
-    SolutionSearch(mat, nRows, nCols, mpzNum, nonTrivialFacs,
-                   newTestInt, factors, nThreads, bShowStats);
+    SolutionSearchIntervals(mat, nRows, nCols, mpzNum, nonTrivialFacs,
+                   RelationIntervals(smoothInterval, partialInterval),
+                   factors, nThreads, bShowStats);
 }
