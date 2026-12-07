@@ -8,13 +8,15 @@ main <- function(root) {
     afterBits <- grep("^void ProcessFreeMat\\(", source)
     first <- grep("^void GetSolution\\(", source)
     after <- grep("^void SolutionSearch\\(", source)
-    stopifnot(length(bits) == 1L, length(afterBits) == 1L,
+    stopifnot(length(bits) <= 1L, length(afterBits) == 1L,
               length(first) == 1L, length(after) == 1L,
-              bits < afterBits, afterBits < first, first < after)
-    # Compile both production helpers unchanged; the R oracle below uses
+              all(bits < afterBits), afterBits < first, first < after)
+    # Compile the production helper unchanged; the R oracle below uses
     # matrix multiplication and column sums instead of copying their loops.
-    helper <- c(source[seq.int(bits, afterBits - 1L)],
-                source[seq.int(first, after - 1L)])
+    helper <- source[seq.int(first, after - 1L)]
+    legacySignature <- any(grepl("std::size_t lenFree,", helper, fixed = TRUE))
+    # Retain compatibility with snapshots from before direct mask traversal.
+    if (length(bits)) helper <- c(source[seq.int(bits, afterBits - 1L)], helper)
     wrapper <- '
 [[cpp11::register]]
 int solution_mask_bits() {
@@ -55,7 +57,7 @@ cpp11::writable::list run_solution_search(
     std::vector<mpz_class> factors = {101, 103, 107, 109, 113, 127};
     std::vector<char> res(3, 1);
     GetSolution(freeMat, mat, freeVariables, primes, interval, factors, n,
-                rows, columns, selection.get_ui(), width, 1, res);
+                rows, columns, selection.get_ui(), 1, res);
     cpp11::writable::strings outFactors(factors.size());
     cpp11::writable::integers outResult(res.size());
     for (std::size_t i = 0; i < factors.size(); ++i) outFactors[i] = factors[i].get_str();
@@ -64,6 +66,8 @@ cpp11::writable::list run_solution_search(
     return {"factors"_nm = outFactors, "result"_nm = outResult};
 }
 '
+    if (legacySignature) wrapper <- sub("selection.get_ui(), 1, res);",
+        "selection.get_ui(), width, 1, res);", wrapper, fixed = TRUE)
     code <- paste(c('#include <cpp11.hpp>', '#include <gmpxx.h>',
                     '#include <cstdint>', '#include <limits>',
                     '#include <numeric>', '#include <vector>', helper, wrapper),

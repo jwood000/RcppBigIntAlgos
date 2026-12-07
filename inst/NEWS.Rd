@@ -37,6 +37,10 @@
     }
     \subsection{Improvements}{
         \itemize{
+            \item Reduced quadratic-sieve dependency-search work by constructing
+            only sampleable basis rows, reading sampling-mask bits directly, and
+            computing sampling limits with native arithmetic. Sampled dependencies
+            and search order are preserved.
             \item Reuse temporary index-vector storage during matrix elimination
             and nullspace back-substitution.
             \item Avoided redundant modular exponentiation in Tonelli-Shanks by

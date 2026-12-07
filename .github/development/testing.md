@@ -528,12 +528,13 @@ Run the internal dependency checks from the repository root:
 Rscript --vanilla .github/development/test-solution-search.R [source-root]
 ```
 
-The [runner](test-solution-search.R) extracts `MyIntToBit()` and `GetSolution()`
-verbatim from production source and compiles them in a temporary
-`cpp11::cpp_source()` wrapper. All extraction anchors must remain unique;
-an optional source root permits the same cases to check the baseline. It
-uses the manual development dependencies listed for the rho runner and GMP's
-headers and library, without an installed test entry point or CI changes.
+The [runner](test-solution-search.R) extracts `GetSolution()` verbatim from
+production source and compiles it in a temporary `cpp11::cpp_source()` wrapper.
+For older sources, it also includes `MyIntToBit()` and adapts the wrapper to the
+previous helper signature. All extraction anchors must remain unique; an
+optional source root permits the same cases to check the baseline. It uses the
+manual development dependencies listed for the rho runner and GMP's headers
+and library, without an installed test entry point or CI changes.
 
 The R oracle computes selection with matrix multiplication modulo two and
 exponents with column sums, then independently reconstructs the GCD result.
@@ -542,8 +543,8 @@ useful and trivial dependencies, odd parity including the sign column,
 rectangular matrices, zero columns, and full exponent sums exceeding 255.
 The zero-exponent cases include an all-zero exponent vector (the empty
 product must remain one) and inactive columns before and after an active
-factor. All 172 cases pass against both the baseline and the version that
-skips zero-exponent reconstruction work.
+factor. All 172 cases pass before and after replacing the temporary bit-vector
+allocation with direct sampling-mask traversal.
 Unsigned-long boundary masks also check that higher basis rows remain
 unselected under the existing sampling policy. Every call verifies that only
 its designated thread's result and factor slots can change.
@@ -552,6 +553,46 @@ The existing fixed 162-bit serial/parallel MPQS regression supplies public
 integration coverage. The native runner remains development-only and excluded
 from the package archive and CI. It makes no timing assertions and does not
 change or test a wider dependency-sampling policy.
+
+## Sampled nullspace basis native regression checks
+
+Run the development-only [runner](test-sampled-basis.R) from the repository root:
+
+```sh
+Rscript --vanilla .github/development/test-sampled-basis.R [source-root] [results.rds]
+```
+
+The runner extracts the production matrix reduction, back-substitution, and
+solution helpers, plus the basis preparation and sample generation block from
+`SolutionSearch()`. Extraction anchors must remain unique. An independent
+byte-matrix Gauss-Jordan oracle constructs the full basis, then checks the stored
+prefix, nullspace products, and free-column identity. The original nullity,
+sampling limit, sample count, and sample order are also checked. Both native
+runners accept the previous helper signature for before/after comparisons.
+
+Cases cover one free variable, nullities immediately below, at, and above the
+mask width, and larger nullities; contiguous and noncontiguous free columns;
+and thread counts 1, 2, and 8. Zero, low-bit, highest-bit, and combined masks
+reach the actual `GetSolution()` helper. The native copy uses the production
+mask type unchanged. A supplemental copy substitutes a 32-bit mask type and
+matching unsigned-one literals to exercise that boundary on a 64-bit-long host;
+this is not another platform's ABI or standard-library validation.
+
+Run both source trees with separate result paths and compare
+`identical(readRDS(before), readRDS(after))`. Snapshots retain the sampleable
+basis prefix, original nullity, sampling limits and sequences, selections, and
+factor results; omitted rows are excluded from the comparison. The runner
+reports stored and full basis sizes separately so the intended storage reduction
+can also be checked. The original, capped, and final sources pass all 60 setup
+cases and 300 dependency checks with identical snapshots, including after direct
+mask traversal and native sampling-limit calculation. On the local 64-bit-long
+host, the native and simulated fixtures together store 168,600 basis bytes after
+the cap, versus
+246,672 before it, matching the independently calculated capped size. These
+fixture totals are not a peak-memory or end-to-end timing measurement.
+
+These diagnostics use the existing manual native-test prerequisites and add no
+installed entry point, CI dependency, timing assertion, or sanitizer.
 
 ## Perfect-power native regression checks
 

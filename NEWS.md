@@ -14,6 +14,7 @@
 
 ## Improvements
 
+* Reduced quadratic-sieve dependency-search work by constructing only sampleable basis rows, reading sampling-mask bits directly, and computing sampling limits with native arithmetic. Sampled dependencies and search order are preserved.
 * Reuse temporary index-vector storage during matrix elimination and nullspace back-substitution.
 * Avoided redundant modular exponentiation in Tonelli–Shanks by reusing successive squares and an already-computed power.
 * Reduced MPQS sieve-root setup work by using 64-bit modular arithmetic after reducing the large polynomial coefficients.
