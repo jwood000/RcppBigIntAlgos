@@ -15,8 +15,11 @@ constexpr int L1Cache = 32768;
 
 using logType = std::uint16_t;
 using vec2dint = std::vector<std::vector<int>>;
-using hash64vec = std::unordered_map<std::uint64_t, std::vector<int>>;
-using hash64mpz = std::unordered_map<std::uint64_t, mpz_class>;
+struct PendingPartial {
+    std::vector<int> factorIndices;
+    mpz_class interval;
+};
+using hash64partial = std::unordered_map<std::uint64_t, PendingPartial>;
 
 int int_invert(unsigned int n, unsigned int p);
 
