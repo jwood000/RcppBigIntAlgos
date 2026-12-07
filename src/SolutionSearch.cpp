@@ -4,18 +4,6 @@
 #include <random>
 #include <thread>
 
-std::vector<std::uint8_t> MyIntToBit(std::size_t x, std::size_t dig) {
-
-    std::vector<std::uint8_t> binaryVec(dig);
-
-    for (std::size_t i = 0; x > 0; ++i) {
-        binaryVec[i] = x % 2;
-        x >>= 1;
-    }
-
-    return binaryVec;
-}
-
 void ProcessFreeMat(const std::vector<std::bitset<wordSize>> &nullMat,
                     const std::vector<std::size_t> &myCols,
                     std::vector<std::uint8_t> &freeMat,
@@ -71,17 +59,16 @@ void GetSolution(const std::vector<std::uint8_t> &freeMat,
                  const std::vector<mpz_class> &testInterval,
                  std::vector<mpz_class> &factors, const mpz_class &myNum,
                  std::size_t nCols, std::size_t matNCols, unsigned long int ind,
-                 std::size_t lenFree, std::size_t threadInd,
-                 std::vector<char> &res) {
+                 std::size_t threadInd, std::vector<char> &res) {
 
     std::vector<std::size_t> ansVec;
     std::vector<std::uint8_t> posVec(nCols, 0u);
-    const std::vector<std::uint8_t> posAns = MyIntToBit(ind, lenFree);
 
     res[threadInd] = 0;
 
-    for (std::size_t i = 0; i < freeVariables.size(); ++i) {
-        if (!posAns[i]) {
+    for (std::size_t i = 0; i < freeVariables.size() && ind;
+         ++i, ind >>= 1) {
+        if (!(ind & 1UL)) {
             continue;
         }
 
@@ -234,7 +221,12 @@ void SolutionSearch(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
         const std::size_t myMin = freeVariables.front();
 
         const std::size_t lenFree = freeVariables.size();
-        std::vector<std::uint8_t> freeMat(lenFree * nCols);
+        // Sampling uses unsigned-long masks; higher basis rows are never selected.
+        // Keep the original lenFree for the sampling bounds below.
+        freeVariables.resize(std::min(lenFree, static_cast<std::size_t>(
+            std::numeric_limits<unsigned long int>::digits
+        )));
+        std::vector<std::uint8_t> freeMat(freeVariables.size() * nCols);
 
         std::transform(freeVariables.begin(), freeVariables.end(),
                        freeVariables.begin(),
@@ -243,23 +235,20 @@ void SolutionSearch(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
         // freeVariables isn't guranteed to be contiguous. That is,
         // we would have freeVarabiables = {10, 14, 15, 17}. This means
         // that lenFree = 4, and since the dimensions of freeMat is
-        // based off of lenFree and not the range of (fV), we must
-        // take care not to access memory we don't own.
+        // based off of the stored row count and not the range of (fV),
+        // we must take care not to access memory we don't own.
 
         for (std::size_t i = 0; i < freeVariables.size(); ++i) {
             freeMat[i * nCols + freeVariables[i] + myMin] = 1u;
         }
 
         ProcessFreeMat(nullMat, myCols, freeMat, newNrow, nCols);
-        mpz_class mpzTemp1, cppNum(myNum);
+        mpz_class cppNum(myNum);
 
-        mpz_ui_pow_ui(mpzTemp1.get_mpz_t(), 2, lenFree);
-        --mpzTemp1;
-
-        const unsigned long int myLim = (cmp(
-            mpzTemp1, std::numeric_limits<unsigned long int>::max()
-        ) > 0) ? std::numeric_limits<unsigned long int>::max() :
-            mpzTemp1.get_ui();
+        // Saturate before shifting by the mask width or more.
+        const unsigned long int myLim =
+            lenFree >= std::numeric_limits<unsigned long int>::digits ?
+            std::numeric_limits<unsigned long int>::max() : (1UL << lenFree) - 1UL;
 
         const std::size_t sampSize = nThreads * (
             ((myLim > oneThousand) ? oneThousand : myLim
@@ -295,7 +284,7 @@ void SolutionSearch(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
                         std::cref(mat), std::cref(freeVariables),
                         std::cref(mpzFacBase), std::cref(testInterval),
                         std::ref(vecFactors), std::cref(cppNum), nCols,
-                        matNCols, sample[i], lenFree, thrd, std::ref(res)
+                        matNCols, sample[i], thrd, std::ref(res)
                     );
 
                 }
@@ -321,7 +310,7 @@ void SolutionSearch(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
             for (std::size_t i = 0; i < sampSize && !res.front(); ++i) {
                 GetSolution(freeMat, mat, freeVariables, mpzFacBase,
                             testInterval, factors, cppNum, nCols,
-                            matNCols, sample[i], lenFree, 0, res);
+                            matNCols, sample[i], 0, res);
             }
         }
     }
