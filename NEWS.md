@@ -2,6 +2,7 @@
 
 ## Bug Fixes
 
+* Fixed parallel ECM continuing to schedule curves after finding a factor and allowing the final worker to exceed its stage boundary.
 * Fixed lost prime-factor multiplicities after perfect-power reduction in extended Pollard rho, which could produce incomplete factorizations in `primeFactorizeBig()` and missing divisors in `divisorsBig()`.
 * Fixed a crash when `divisorsBig()` receives `-1`, either alone or in a vector. The divisors of `-1` are now correctly returned as `-1` and `1`.
 * Added bounds and metadata checks when reading raw `bigz` inputs, so malformed headers, signs, and truncated payloads produce errors before unsafe reads or allocations. Corrected decoding of vectors containing leading zero magnitude words.
