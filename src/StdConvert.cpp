@@ -66,7 +66,7 @@ namespace CppConvert {
                     }
                 }
 
-                if (checkWhole && static_cast<int64_t>(dblInp) != dblInp) {
+                if (checkWhole && std::trunc(dblInp) != dblInp) {
                     cpp11::stop("%s must be a whole number",
                                 nameOfObject.c_str());
                 }
