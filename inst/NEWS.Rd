@@ -4,6 +4,16 @@
 \section{Changes in RcppBigIntAlgos version 1.1.1 (unreleased)}{
     \subsection{Bug Fixes}{
         \itemize{
+            \item Fixed ECM curve-parameter overflow on platforms with 32-bit
+            \code{unsigned long}, including Windows, by squaring the curve seed
+            in GMP.
+            \item Fixed scalar thread-count validation performing an out-of-range
+            floating-to-integer conversion before rejecting infinite or excessively
+            large inputs.
+            \item Fixed quadratic-sieve solution search skipping all attempts when
+            the requested thread count exceeds the attempt budget, and skipping
+            valid dependencies in rank-zero relation matrices. Empty relation sets
+            now return safely.
             \item Fixed parallel ECM continuing to schedule curves after finding a
             factor and allowing the final worker to exceed its stage boundary.
             \item Fixed lost prime-factor multiplicities after perfect-power reduction
@@ -37,6 +47,18 @@
     }
     \subsection{Improvements}{
         \itemize{
+            \item Use modular exponentiation for large accumulated powers during
+            quadratic-sieve reconstruction, retaining exact powers for small
+            intermediates.
+            \item Removed a redundant large-integer remainder from each prime's
+            MPQS sieve-root setup by reusing the computed roots.
+            \item Release the elimination matrix and column permutation before
+            dependency reconstruction, and read smooth and partial intervals
+            directly without copying their large integers.
+            \item Generate the ECM prime table with one bound-based, odd-only sieve,
+            including the required lookahead prime and preserving stage exponents
+            and curve scheduling. Removed the unused prime-count generator and
+            its helpers.
             \item Packed the sampled quadratic-sieve nullspace basis into
             fixed 64-bit masks for wordwise back-substitution and dependency
             selection. Platforms with 32-bit \code{unsigned long} now retain

@@ -13,6 +13,8 @@ namespace MPQS {
         
     public:
         bool IsDivisible(std::uint32_t myPrime, std::uint32_t ind) const;
+        // temp is zero when myPrime divides Q(LowBound), nonzero otherwise.
+        // Only its zero/nonzero status is used; its magnitude is unused.
         void InitialSet(int temp, int q, int myMin,
                         int myMax, int myPrime, int vecMaxSize);
       

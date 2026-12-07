@@ -2,6 +2,10 @@
 
 ## Bug Fixes
 
+* Fixed ECM curve-parameter overflow on platforms with 32-bit `unsigned long`, including Windows, by squaring the curve seed in GMP.
+* Fixed scalar thread-count validation performing an out-of-range floating-to-integer conversion before rejecting infinite or excessively large inputs.
+* Fixed quadratic-sieve solution search skipping all attempts when the requested thread count exceeds the attempt budget, and skipping valid dependencies in rank-zero relation matrices. Empty relation sets now return safely.
+
 * Fixed parallel ECM continuing to schedule curves after finding a factor and allowing the final worker to exceed its stage boundary.
 * Fixed lost prime-factor multiplicities after perfect-power reduction in extended Pollard rho, which could produce incomplete factorizations in `primeFactorizeBig()` and missing divisors in `divisorsBig()`.
 * Fixed a crash when `divisorsBig()` receives `-1`, either alone or in a vector. The divisors of `-1` are now correctly returned as `-1` and `1`.
@@ -13,6 +17,11 @@
 * Fixed invalid work estimates after parallel polynomial batches reach or exceed the relation target. When more relations are needed, invalid or empty batch estimates now trigger the existing serial fallback.
 
 ## Improvements
+
+* Use modular exponentiation for large accumulated powers during quadratic-sieve reconstruction, retaining exact powers for small intermediates.
+* Removed a redundant large-integer remainder from each prime's MPQS sieve-root setup by reusing the computed roots.
+* Release the elimination matrix and column permutation before dependency reconstruction, and read smooth and partial intervals directly without copying their large integers.
+* Generate the ECM prime table with one bound-based, odd-only sieve, including the required lookahead prime and preserving stage exponents and curve scheduling. Removed the unused prime-count generator and its helpers.
 
 * Packed the sampled quadratic-sieve nullspace basis into fixed 64-bit masks for wordwise back-substitution and dependency selection. Platforms with 32-bit `unsigned long` now retain up to 64 sampleable basis rows.
 * Combined pending partial-relation factors and intervals in one map, moved completed relation payloads into their final storage, and transferred unmatched map nodes directly between workers and the master.

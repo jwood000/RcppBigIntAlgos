@@ -55,8 +55,8 @@ namespace MPQS {
                         const std::vector<std::size_t> &SieveDist,
                         std::vector<logType> &myLogs,
                         std::vector<SieveIndex> &myStart,
-                        const mpz_class &firstSqrDiff, const mpz_class &VarA,
-                        const mpz_class &VarB, std::size_t strt,
+                        const mpz_class &VarA, const mpz_class &VarB,
+                        std::size_t strt,
                         int LowBound, int vecMaxSize) {
 
         for (std::size_t i = strt, facSize = facBase.size();
@@ -73,10 +73,16 @@ namespace MPQS {
             if (myMax < 0) {myMax += pri;}
 
             const int q = (LowBound % pri) + pri;
-            const int first = mpz_fdiv_ui(firstSqrDiff.get_mpz_t(), pri);
+            // NextPrime exceeds every factor-base prime, so A = NextPrime^2
+            // is invertible modulo pri. Since A*Q(x) = (A*x + B)^2 - N and
+            // +/-root are all square roots of N modulo pri, these are all
+            // roots of Q modulo pri. Test the normalized lower-bound residue,
+            // but keep the original q for InitialSet's offsets.
+            const int residue = q % pri;
+            const bool qAtLowBoundNonzero = residue != myMin && residue != myMax;
             if (myMin > myMax) {std::swap(myMin, myMax);}
 
-            myStart[i].InitialSet(first, q, myMin,
+            myStart[i].InitialSet(qAtLowBoundNonzero, q, myMin,
                                   myMax, pri, vecMaxSize);
 
             if (pri < vecMaxSize) {
@@ -111,11 +117,10 @@ namespace MPQS {
         VarB = (IntVal * (myNum - VarC * VarC) + VarC) % VarA;
         VarC = (VarB * VarB - myNum) / VarA;
 
-        IntVal = LowBound * (VarA * LowBound) + VarB * 2 * LowBound + VarC;
         std::vector<logType> myLogs(vecMaxSize);
 
         SieveListsInit(facBase, LnFB, SieveDist, myLogs ,myStart,
-                       IntVal, VarA, VarB, strt, LowBound, vecMaxSize);
+                       VarA, VarB, strt, LowBound, vecMaxSize);
 
         for (int chunk = 0; chunk < TwiceLenB; chunk += vecMaxSize) {
             std::vector<int> largeLogs;

@@ -1,63 +1,34 @@
-# Development notes and checks
+# Development review guide
 
-This directory keeps implementation notes, reproducible checks, and evidence
-behind development decisions for RcppBigIntAlgos. It is excluded from R package
-distributions by the existing `^\.github$` rule in
-[.Rbuildignore](../../.Rbuildignore).
+Start here, review the relevant production diff, then run the matching check in
+[testing.md](testing.md). This directory is excluded from package archives and CI.
+Public behavior is covered by [tests/testthat](../../tests/testthat).
 
-| Start here | Purpose |
+## Key findings
+
+| Area | Conclusion to retain |
 | --- | --- |
-| [testing.md](testing.md) | Build an isolated package, run focused or complete tests, and validate factorization regressions |
-| [releases.md](releases.md) | Keep package metadata and NEWS consistent, and reconstruct release history from verified commits |
-| [news-history.md](news-history.md) | Trace NEWS entries to reviewed commit diffs and submission history |
-| [DEFERRED_ISSUES.md](DEFERRED_ISSUES.md) | Reviewed findings, their evidence and disposition, and the proposed groundwork for SIQS |
+| MPQS roots | `A*Q(x) = (A*x+B)^2-N`; the polynomial prime exceeds the factor base, so `A` is invertible. Root membership replaces a GMP remainder. Existing segment-offset behavior is preserved. |
+| Relations | Pending factors and intervals share one map entry; unmatched worker nodes transfer without copying. The interval view borrows complete vectors, whose sizes match relation counts. |
+| Dependencies | Each relation stores 64 basis bits. Empty, rank-zero, and oversized-thread cases are handled. Reduction buffers are released before reconstruction. |
+| Reconstruction | Powers stay exact through exponent two; larger powers use modular arithmetic beyond four times the modulus bit length. Residues and returned factors agree with the exact oracle. The cutoff has synthetic support, not an end-to-end speed guarantee. |
+| ECM | One odd-only generator supplies primes through the stage-bound sentinel: 4,795 primes and 23,191 sieve bytes at the largest setting. Seed squaring occurs in GMP to avoid Windows' 32-bit `unsigned long` overflow. |
+| Conversion | Public regressions preserve vector inputs and validation order and reject nonfinite/oversized scalar thread counts. Native conversion duplicates were retired. |
 
-Public regression tests belong in [tests/testthat](../../tests/testthat).
-Future native reproductions, benchmark scripts, or instrumentation can live
-here alongside the notes explaining how to run them.
+Full relation-storage redesign and SIQS remain deferred. Their checkpoint
+commits, unresolved duplicate-relation evidence, and recovery instructions are
+in [DEFERRED_ISSUES.md](DEFERRED_ISSUES.md). Historical release maintenance belongs
+in [releases.md](releases.md) and [news-history.md](news-history.md).
 
-## Implementation map
+## Keep future reviews small
 
-| Area | Main sources |
-| --- | --- |
-| R entry points and native wrappers | [IntegerFactorization.R](../../R/IntegerFactorization.R), [PrimeFactorization.cpp](../../src/PrimeFactorization.cpp), [Divisors.cpp](../../src/Divisors.cpp) |
-| Factorization dispatch, perfect powers, and constrained Pollard rho | [PrimeFactorUtils.cpp](../../src/PrimeFactorUtils.cpp) |
-| Small-number factoring and elliptic curves | [PollardRho.cpp](../../src/PollardRho.cpp), [LenstraECM.cpp](../../src/LenstraECM.cpp) |
-| MPQS parameters and factor base | [QuadraticSieve.cpp](../../src/QuadraticSieve.cpp), [SieveUtils.cpp](../../src/SieveUtils.cpp), [TonelliShanks.cpp](../../src/TonelliShanks.cpp) |
-| Polynomial generation, segmented sieving, and relation collection | [MultiPoly.cpp](../../src/MultiPoly.cpp), [Polynomial.cpp](../../src/Polynomial.cpp) |
-| GF(2) reduction and factor extraction | [ReduceMatrix.cpp](../../src/ReduceMatrix.cpp), [SolutionSearch.cpp](../../src/SolutionSearch.cpp) |
-| GMP conversion and divisor generation | [GmpConvert.cpp](../../src/GmpConvert.cpp), [DivisorsUtils.cpp](../../src/DivisorsUtils.cpp) |
-
-Headers are in [inst/include](../../inst/include). The package uses `cpp11`
-for its R interface and GMP for arbitrary-precision arithmetic.
-
-## Current direction
-
-The December 2026 review starts with correctness and resource ownership. The
-perfect-power multiplier fix and its regression coverage were merged in
-[PR #5](https://github.com/jwood000/RcppBigIntAlgos/pull/5). The backlog records
-the validation evidence and distinguishes this merged fix from the open findings.
-
-The next algorithmic work is to measure the existing MPQS stages and simplify
-relation storage. That representation change prepares the collector and solver
-for the Self-Initializing Multiple Polynomial Quadratic Sieve (SIQS). A serial
-SIQS implementation and its mathematical checks should establish the baseline
-before parallel polynomial-family scheduling is introduced. The proposed
-sequence and scope are recorded in [DEFERRED_ISSUES.md](DEFERRED_ISSUES.md).
-
-## Keeping useful development records
-
-For an investigation, retain the question, source revision and relevant local
-changes, reproduction method, observed result, conclusion, and limitations.
-Distinguish a public R reproduction, a native helper check, source inspection,
-and a performance hypothesis. A local passing test run establishes only the
-recorded source and environment; record merge or release status separately.
-
-Add GitHub issue and pull-request links when available, and update an existing
-entry as its disposition changes. The backlog records technical evidence and
-follow-up work; it does not imply that every item has been filed on GitHub.
-
-Keep disposable builds outside the checkout. Retain benchmark inputs,
-environment, source identity, and final measurements when they support a
-decision. Prefer extending the relevant note to keeping parallel summaries
-of the same investigation.
+- Keep one current summary per topic. Replace obsolete findings instead of
+  appending chronological validation reports.
+- Prefer public regressions. Keep a native check only for a specific invariant,
+  boundary, or resource issue the public API cannot exercise reliably.
+- Extend the relevant runner; remove superseded variants, old-source adapters,
+  snapshot serializers, and one-off benchmark machinery when a decision settles.
+- Keep raw logs, build products, and experimental traces outside the checkout.
+  Record the decisive result and its limitations here; Git retains prior tracked versions.
+- Preserve exact repro inputs and recovery details for unresolved work. A passing
+  local run does not establish Windows behavior or large-input performance.

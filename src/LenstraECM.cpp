@@ -3,99 +3,54 @@
 #include <thread>
 #include <string>
 #include <cmath>
+#include <algorithm>
 
 constexpr std::size_t maxIterPerThrd = 70;
 constexpr std::size_t minIterPerThrd = 10;
 
-unsigned long int GetMaxCurves(std::size_t maxLoopIter) {
-
-    unsigned long int B1 = 8;
-    unsigned long int B2 = 13;
-
-    for (std::size_t i = 0; i < maxLoopIter; ++i) {
-        unsigned long int B2_temp = B2;
-        B2 += B1;
-        B1 = B2_temp;
+std::vector<unsigned long int> GenerateECMPrimes(std::size_t maxLoopIter) {
+    if (maxLoopIter == 0) {
+        return {};
     }
 
-    return B2;
-}
+    unsigned long int bound = 8;
+    unsigned long int nextBound = 13;
 
-unsigned long int UpperBoundEst(double tar) {
-
-    double myMax = tar;
-    double myMin = tar;
-    double x = tar;
-
-    while ((x / std::log(x)) < tar) {
-        myMin = x;
-        x *= x;
-        myMax = x;
+    for (std::size_t i = 1; i < maxLoopIter; ++i) {
+        const unsigned long int previousNext = nextBound;
+        nextBound += bound;
+        bound = previousNext;
     }
 
-    double size = myMax - myMin;
-    double size2 = std::trunc(size / 2);
-    double temp = myMin + size2;
-    double dist = (tar - (temp / std::log(temp)));
-    double lower = 0;
-    double upper = 0;
+    // The exponent loop reads one prime beyond those strictly below B1.
+    // Include that sentinel even when the final B1 is itself prime.
+    mpz_class sentinel = bound - 1;
+    mpz_nextprime(sentinel.get_mpz_t(), sentinel.get_mpz_t());
+    const unsigned long int upperBound = sentinel.get_ui();
+    // Entry i represents the odd number 2*i + 1; handle prime 2 separately.
+    std::vector<char> sieve((upperBound + 1) / 2, 1);
+    sieve[0] = 0;
 
-    if (dist > 0) {
-        lower = myMin + size2 - 1;
-        upper = myMin + size;
-    } else {
-        lower = myMin + 1;
-        upper = myMin + size2 + 1;
-    }
-
-    while (size2 > 1 && !(dist == 0)) {
-        size2 = std::trunc((upper - lower) / 2);
-        temp = lower + size2;
-        dist = (tar - (temp / std::log(temp)));
-
-        if (dist > 0) {
-            lower = temp - 1;
-        } else {
-            upper = temp + 1;
+    for (unsigned long int p = 3; p <= upperBound / p; p += 2) {
+        if (sieve[p / 2]) {
+            for (unsigned long int multiple = p * p;
+                 multiple <= upperBound; multiple += 2 * p) {
+                sieve[multiple / 2] = 0;
+            }
         }
     }
 
-    return temp;
-}
+    std::vector<unsigned long int> primes;
+    primes.reserve(1 + std::count(sieve.begin(), sieve.end(), char{1}));
+    primes.push_back(2);
 
-std::vector<unsigned long int> GenerateNPrimes(std::size_t limit) {
-
-    std::size_t upperBound = UpperBoundEst(limit);
-    std::vector<char> primes(upperBound + 1, 1);
-    std::vector<unsigned long int> myps(limit);
-
-    const std::size_t fsqr = std::sqrt(static_cast<double>(upperBound));
-
-    for (std::size_t j = 4u; j <= upperBound; j += 2) {
-        primes[j] = 0;
-    }
-
-    for (std::size_t lastP = 3u; lastP <= fsqr;) {
-        for (std::size_t j = lastP * lastP; j <= upperBound; j += 2 * lastP) {
-            primes[j] = 0;
-        }
-
-        lastP += 2;
-
-        while (!primes[lastP]) {
-            lastP += 2;
+    for (unsigned long int p = 3; p <= upperBound; p += 2) {
+        if (sieve[p / 2]) {
+            primes.push_back(p);
         }
     }
 
-    myps.front() = 2u;
-
-    for (unsigned long int j = 3u, i = 1; i < limit; j += 2) {
-        if (primes[j]) {
-            myps[i++] = j;
-        }
-    }
-
-    return myps;
+    return primes;
 }
 
 // Scratch arguments t1-t4 must be distinct from each other and all inputs.
@@ -206,7 +161,11 @@ void InnerLoop(std::size_t strt, std::size_t myEnd, const mpz_class &k,
     mpz_class t1, t2, t3, t4;
 
     for (unsigned long int s = strt; s < myEnd; ++s) {
-        u = s * s - 5;
+        // Square in GMP: configured seeds reach 75,024, whose square exceeds
+        // a 32-bit unsigned long on Windows.
+        u = s;
+        u *= s;
+        u -= 5;
         v = 4 * s;
 
         x = u * u * u;
