@@ -224,6 +224,43 @@ not portable thresholds or end-to-end timing results. The existing manual
 dependencies and extraction-anchor requirements apply; no CI dependency or
 installed entry point is added.
 
+## MPQS sieve-root setup native regression checks
+
+Run the development-only [runner](test-mpqs-root-setup.R) from the repository root:
+
+```sh
+Rscript --vanilla .github/development/test-mpqs-root-setup.R [source-root]
+```
+
+It extracts `SieveListsInit()`, the production integer inverse, and the sieve
+index methods. Unique extraction anchors must remain valid. A GMP oracle
+computes the two roots using full-size coefficients and `mpz_invert()`,
+independently of the production fixed-width products and signed inverse.
+
+The 900 arithmetic cases cover signed and zero coefficients, residues at zero,
+one, and `p - 1`, both inverse signs, and primes through `INT_MAX`. These
+boundary cases capture the arguments passed to `InitialSet()` without running
+its unrelated legacy offset arithmetic near the integer limit. Real index and
+log-buffer comparisons use bounded primes and segment sizes: 244 cases check
+5,188 prime/segment states, both sieve branches, skipped prefixes, empty suffixes,
+and four consecutive segments. The existing zero-lower-bound-residue quirk is
+explicitly retained; this optimization does not fix that separate issue.
+
+Both the baseline and optimized implementations pass. A temporary variant using
+truncating rather than floor remainder for negative `B` fails the GMP oracle.
+The existing exact-division runner also produces identical complete relation
+snapshots before and after the change, and the fixed serial/parallel
+`quadraticSieve()` regression supplies public integration coverage.
+
+The optimization relies on positive factor-base primes and canonical stored
+roots, with positive `A` invertible modulo each prime. Production supplies
+`A = q^2` using a polynomial prime larger than every factor-base prime. For
+32-bit `int` primes, the signed products have magnitude below `2^62`.
+
+These checks use the existing manual development dependencies. They add no
+package entry point, CI dependency, timing assertion, or sanitizer. `.github`
+remains excluded from the package archive.
+
 ## Exact-division native regression checks
 
 Run the development-only [runner](test-exact-division.R) from the repository

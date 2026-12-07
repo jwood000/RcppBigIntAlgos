@@ -58,29 +58,24 @@ namespace MPQS {
                         const mpz_class &VarB, std::size_t strt,
                         int LowBound, int vecMaxSize) {
 
-        mpz_class Temp;
-
         for (std::size_t i = strt, facSize = facBase.size();
              i < facSize; ++i) {
-            auto&& pri = facBase[i];
-            Temp = VarA % pri;
-            const int AUtil = int_invert(Temp.get_ui(), pri);
+            const int pri = facBase[i];
+            const int AUtil = int_invert(mpz_fdiv_ui(VarA.get_mpz_t(), pri), pri);
+            const std::int64_t b = mpz_fdiv_ui(VarB.get_mpz_t(), pri);
+            const std::int64_t root = SieveDist[i];
 
-            mpz_ui_sub(Temp.get_mpz_t(), SieveDist[i], VarB.get_mpz_t());
-            Temp *= AUtil;
-            mpz_mod_ui(Temp.get_mpz_t(), Temp.get_mpz_t(), pri);
-            int myMin = Temp.get_si();
-
-            mpz_ui_sub(Temp.get_mpz_t(), pri - SieveDist[i], VarB.get_mpz_t());
-            Temp *= AUtil;
-            mpz_mod_ui(Temp.get_mpz_t(), Temp.get_mpz_t(), pri);
-            int myMax = Temp.get_si();
+            // Residues are below pri <= INT_MAX, so signed products fit int64_t.
+            int myMin = ((root - b) * AUtil) % pri;
+            int myMax = ((pri - root - b) * AUtil) % pri;
+            if (myMin < 0) {myMin += pri;}
+            if (myMax < 0) {myMax += pri;}
 
             const int q = (LowBound % pri) + pri;
-            mpz_mod_ui(Temp.get_mpz_t(), firstSqrDiff.get_mpz_t(), pri);
+            const int first = mpz_fdiv_ui(firstSqrDiff.get_mpz_t(), pri);
             if (myMin > myMax) {std::swap(myMin, myMax);}
 
-            myStart[i].InitialSet(Temp.get_si(), q, myMin,
+            myStart[i].InitialSet(first, q, myMin,
                                   myMax, pri, vecMaxSize);
 
             if (pri < vecMaxSize) {
