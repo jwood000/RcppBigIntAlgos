@@ -37,6 +37,8 @@
     }
     \subsection{Improvements}{
         \itemize{
+            \item Reduced MPQS sieve-root setup work by using 64-bit modular
+            arithmetic after reducing the large polynomial coefficients.
             \item Reduced Pollard rho iteration work by using absolute differences in
             batched GCD products.
             \item Skipped zero-exponent terms during quadratic-sieve square-root

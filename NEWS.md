@@ -14,6 +14,7 @@
 
 ## Improvements
 
+* Reduced MPQS sieve-root setup work by using 64-bit modular arithmetic after reducing the large polynomial coefficients.
 * Reduced Pollard rho iteration work by using absolute differences in batched GCD products.
 * Skipped zero-exponent terms during quadratic-sieve square-root reconstruction.
 * Reduced temporary GMP allocations in ECM point addition by reusing existing scratch integers.
