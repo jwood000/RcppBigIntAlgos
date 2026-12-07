@@ -124,18 +124,17 @@ namespace CppConvert {
 
                 break;
             } case REALSXP: {
-                double* dblInput = REAL(input);
-                std::vector<double> dblVec(dblInput, dblInput + vecSize);
+                const double* dblInput = REAL(input);
 
                 for (std::size_t j = 0; j < vecSize; ++j) {
-                    if (ISNAN(dblVec[j])) {
+                    if (ISNAN(dblInput[j])) {
                         myError = suffix + " cannot be NA or NaN";
                         foundError = true;
                         break;
                     }
 
                     if (negPoss) {
-                        if (std::abs(dblVec[j]) > Significand53) {
+                        if (std::abs(dblInput[j]) > Significand53) {
                             myError = "Number is too large for double precision."
                             " Consider using gmp::as.bigz or "
                             "as.character for " + nameOfObject;
@@ -143,13 +142,13 @@ namespace CppConvert {
                             break;
                         }
                     } else {
-                        if (dblVec[j] < 1) {
+                        if (dblInput[j] < 1) {
                             myError = suffix + " must be a positive number";
                             foundError = true;
                             break;
                         }
 
-                        if (dblVec[j] > Significand53) {
+                        if (dblInput[j] > Significand53) {
                             myError = "Number is too large for double precision."
                             " Consider using gmp::as.bigz or "
                             "as.character for " + nameOfObject;
@@ -158,37 +157,36 @@ namespace CppConvert {
                         }
                     }
 
-                    if (static_cast<int64_t>(dblVec[j]) != dblVec[j]) {
+                    if (static_cast<int64_t>(dblInput[j]) != dblInput[j]) {
                         myError = suffix + " must be a whole number";
                         foundError = true;
                         break;
                     }
 
-                    myVec[j] = dblVec[j];
+                    myVec[j] = dblInput[j];
                 }
 
                 break;
             }
             case INTSXP:
             case LGLSXP: {
-                int* intInput = INTEGER(input);
-                std::vector<double> dblVec(intInput, intInput + vecSize);
-                std::vector<int> intVec(intInput, intInput + vecSize);
+                const int* intInput = TYPEOF(input) == LGLSXP ?
+                    LOGICAL(input) : INTEGER(input);
 
                 for (std::size_t j = 0; j < vecSize; ++j) {
-                    if (ISNAN(dblVec[j]) || dblVec[j] == NA_INTEGER) {
+                    if (intInput[j] == NA_INTEGER) {
                         myError = suffix + " cannot be NA or NaN";
                         foundError = true;
                         break;
                     }
 
-                    if (!negPoss && intVec[j] < 1) {
+                    if (!negPoss && intInput[j] < 1) {
                         myError = suffix + " must be a positive number";
                         foundError = true;
                         break;
                     }
 
-                    myVec[j] = intVec[j];
+                    myVec[j] = intInput[j];
                 }
 
                 break;

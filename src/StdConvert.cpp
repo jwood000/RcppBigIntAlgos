@@ -154,18 +154,22 @@ namespace CppConvert {
             case REALSXP:
             case LGLSXP:
             case INTSXP: {
-                std::vector<double> vecCheck = GetNumVec<double>(input);
-                result.resize(vecCheck.size());
+                const bool isReal = TYPEOF(input) == REALSXP;
+                const double* dblInput = isReal ? REAL(input) : nullptr;
+                const int* intInput = isReal ? nullptr :
+                    (TYPEOF(input) == LGLSXP ? LOGICAL(input) : INTEGER(input));
+                result.resize(total);
 
-                for (std::size_t i = 0; i < vecCheck.size(); ++i) {
-                    const double posDblInp = std::abs(vecCheck[i]);
+                for (int i = 0; i < total; ++i) {
+                    const double dblInp = isReal ? dblInput[i] : intInput[i];
+                    const double posDblInp = std::abs(dblInp);
 
-                    if (CheckNA(vecCheck[i], myType)) {
+                    if (CheckNA(dblInp, myType)) {
                         cpp11::stop("%s cannot be NA or NaN",
                                     nameOfObject.c_str());
                     }
 
-                    if (!negPoss && vecCheck[i] < 1) {
+                    if (!negPoss && dblInp < 1) {
                         cpp11::stop(
                             "Each element in %s must be a positive number",
                             nameOfObject.c_str()
@@ -186,14 +190,14 @@ namespace CppConvert {
                     }
 
                     if (checkWhole &&
-                        static_cast<int64_t>(vecCheck[i]) != vecCheck[i]) {
+                        static_cast<int64_t>(dblInp) != dblInp) {
                         cpp11::stop(
                             "Each element in %s must be a whole number",
                             nameOfObject.c_str()
                         );
                     }
 
-                    result[i] = static_cast<T>(vecCheck[i]);
+                    result[i] = static_cast<T>(dblInp);
                 }
 
                 break;
