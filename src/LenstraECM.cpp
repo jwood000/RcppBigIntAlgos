@@ -309,7 +309,7 @@ bool LenstraECM(const mpz_class &n, std::size_t maxLoopIter,
             const std::size_t lastEnd = (myEnd > B2) ? B2 : myEnd;
 
             myThreads.emplace_back(
-                std::cref(InnerLoop), strt, myEnd, std::cref(k),
+                std::cref(InnerLoop), strt, lastEnd, std::cref(k),
                 std::ref(vecFactors.back()), std::cref(n),
                 std::ref(vecSuccess), nThrdsThisIter - 1
             );
@@ -331,9 +331,11 @@ bool LenstraECM(const mpz_class &n, std::size_t maxLoopIter,
                     if (vecSuccess[thrd]) {
                         factors[0] = vecFactors[thrd];
                         factors[1] = n / vecFactors[thrd];
-                        factor_found = true;
                     }
                 }
+
+                // All workers have joined; no further curves are needed.
+                return true;
             }
 
             SetThreadsIters(sectionLength, nThreads, nThrdsThisIter, chunk);

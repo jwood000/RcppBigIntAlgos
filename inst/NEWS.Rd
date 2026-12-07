@@ -4,6 +4,8 @@
 \section{Changes in RcppBigIntAlgos version 1.1.1 (unreleased)}{
     \subsection{Bug Fixes}{
         \itemize{
+            \item Fixed parallel ECM continuing to schedule curves after finding a
+            factor and allowing the final worker to exceed its stage boundary.
             \item Fixed lost prime-factor multiplicities after perfect-power reduction
             in extended Pollard rho, which could produce incomplete factorizations in
             \code{primeFactorizeBig()} and missing divisors in \code{divisorsBig()}.

@@ -137,6 +137,44 @@ Use fixed inputs for regressions and keep timing assertions out of correctness
 tests. For threaded algorithm changes, compare known factor lists and products
 in serial and parallel runs as appropriate to the changed path.
 
+## ECM scheduling native regression checks
+
+Run the development-only [runner](test-ecm-scheduling.R) from the repository root:
+
+```sh
+Rscript --vanilla .github/development/test-ecm-scheduling.R [source-root]
+```
+
+The runner extracts `SetThreadsIters()`, `LenstraECM()`, and their batch-size
+constants verbatim. Unique extraction anchors must remain valid. A controlled
+`InnerLoop()` records worker ranges and returns known valid divisors for selected
+seeds. It uses the real thread dispatch and joins, with a mutex protecting the
+recorded calls; the comparisons do not depend on worker completion order.
+
+Cases cover serial success and failure, complete stage coverage, exclusive
+upper bounds, successful clipped batches, and stopping before either another
+parallel batch or a serial tail. Multiple successful workers verify that the
+last successful worker in the joined batch retains priority. Thread limits
+1, 2, and 8 and stage counts through the public maximum of 19 are exercised.
+The runner checks parallel-batch curve accounting without changing the existing
+serial-count semantics. An optional source root supports before/after checks.
+
+All 31 cases pass with both fixes; the baseline fails 17. A variant with only
+the worker-bound fix fails six cases, and one with only the early return fails
+11, establishing independent coverage of the two defects.
+
+The fixed 25-digit public ECM regression in
+[testPrimeFactorizeBig.R](../../tests/testthat/testPrimeFactorizeBig.R) checks
+exact factors and reconstruction with thread limits 1, 2, and 8. Separate
+actual-curve instrumentation confirmed that its two-thread path exercises
+both the clipped worker bounds and a successful batch followed by an unnecessary
+serial tail in the baseline. The native scheduler cases detect these behaviors
+without relying on timings or full large-number factorizations.
+
+This runner uses the existing manual `cpp11::cpp_source()` prerequisites below.
+It adds no installed entry point, CI dependency, timing assertion, or sanitizer;
+`.github` remains excluded from the package archive.
+
 ## ECM bit traversal native regression checks
 
 Run the development-only [runner](test-ecm-bit-traversal.R) from the repository
