@@ -19,7 +19,7 @@ Description: Features the multiple polynomial quadratic sieve (MPQS) algorithm
     used by the factorize function in the 'gmp' package.
 License: GPL (>= 2)
 Encoding: UTF-8
-SystemRequirements: gmp (>= 4.2.3)
+SystemRequirements: C++17, gmp (>= 4.2.3)
 Imports: gmp
 LinkingTo: cpp11
 Suggests: testthat, numbers, RcppAlgos

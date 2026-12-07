@@ -2,7 +2,7 @@
 
 ## Build and test an isolated installation
 
-The package needs R, a C++ toolchain, the GMP headers and library, and the R
+The package needs R, a C++17 toolchain, the GMP headers and library, and the R
 packages declared in [DESCRIPTION](../../DESCRIPTION). The test runner loads
 `testthat`, `RcppBigIntAlgos`, and `gmp` explicitly. In particular, the test
 files use unqualified GMP helpers such as `as.bigz()` and `nextprime()`.
@@ -302,6 +302,101 @@ power-of-two lower bound and do not claim coverage of that separate issue.
 This runner uses the existing manual `cpp11::cpp_source()` prerequisites below.
 It adds no package entry point, CI dependency, timing assertion, or sanitizer.
 
+## Pending-partial ownership native regression checks
+
+Run the development-only [runner](test-pending-partials.R) against both source
+trees with separate result paths:
+
+```sh
+Rscript --vanilla .github/development/test-pending-partials.R [source-root] [results.rds]
+```
+
+It compiles the actual `SinglePoly()`, `SievePolys()`, and `MergeMaster()` bodies
+with the selected source tree's declarations and C++17. Private fields are
+exposed only in the temporary wrapper. The wrapper accepts both the baseline's
+two maps and the combined pending record. The exact-division runner above also
+supports both representations without changing its mathematical checks.
+
+Synthetic stages cover empty, disjoint, and overlapping workers; existing
+smooth, paired, and pending master records; three and four occurrences of a
+cofactor; and destination growth after worker destruction. Actual polynomial
+collections use fixed partitions over one through four workers, small and
+79-digit inputs, both sieve segment sizes, negative relations, and repeated
+factors. Factor indices, interval products/congruences, multiplicities, and
+relation-vector alignment are checked. The wrapper refreshes counters as the
+production caller does; it does not run the adaptive scheduler or threads.
+
+Snapshots preserve completed relation order and each relation's factor order.
+Only pending map keys are sorted. Explicit expectations require stored factors
+before current factors, master factors before worker factors, and completed
+worker output before cross-worker matches. Destinations are checked after
+workers have been destroyed. Compare snapshots with
+`identical(readRDS(before), readRDS(after))`; matching results on this host do not
+promise portable `unordered_map` iteration order.
+
+After matched keys are erased from both maps, the master takes ownership of
+all remaining nodes with C++17 `unordered_map::merge()`. The worker's map must
+then be empty. Matching still traverses the worker before the transfer; later
+accesses to the master pending map use keys rather than traversal order.
+For sources using node transfer, the wrapper also checks that each unmatched
+record retains its mapped-object address in the master. All 9,885 such checks
+pass across these fixtures. This verifies node reuse, not total allocation
+counts: destination bucket storage can still grow during a rehash. Baseline,
+payload-move, and node-transfer snapshots are exactly identical.
+
+Both source trees pass eight synthetic merge stages and 24 collections over
+648 polynomials with exactly identical snapshots. Collection snapshots contain
+80 smooth, 248 paired, and 10,992 pending relations, with 126 explicit
+stored-factor prefix checks. The adapted exact-division runner also passes its
+17 factorization cases and six collections over 72 polynomials on both trees,
+with identical snapshots and unchanged division counts.
+
+The fixed public serial/parallel MPQS regression supplies concurrent integration
+coverage. These diagnostics use the existing manual native prerequisites and
+add no installed entry point, CI dependency, timing assertion, or sanitizer.
+No allocation or end-to-end speed measurement is asserted for this batch.
+Moved vectors can retain spare capacity, so removing copies does not by itself
+establish a reduction in retained memory.
+
+## Vector conversion native regression checks
+
+Run the development-only [runner](test-conversion-vectors.R) against each source
+tree, using separate R processes and output paths:
+
+```sh
+Rscript --vanilla .github/development/test-conversion-vectors.R [source-root] [results.rds]
+```
+
+The runner compiles the actual `GmpConvert.cpp`, `StdConvert.cpp`, and
+`ConvertUtils.cpp` with the requested tree's headers, C++14, and GMP. It exposes
+the GMP vector converter's sign mode and the standard vector converter's
+destination type, `VecType`, whole-number check, and sign mode. Those standard
+helpers and GMP's positive-only vector path have no public package callers.
+All temporary build environment changes are restored.
+
+Fixtures exercise numeric, integer, logical, character, and raw GMP inputs;
+direct empty vectors; named and matrix inputs; ALTREP sequences; early and late
+missing values; fractions; infinities; destination bounds; and the exact
+`2^53 - 1` limit. Successful values and exact error messages are saved for
+`identical(readRDS(before), readRDS(after))` comparison. Independent serialized
+input copies check values and attributes after both success and error.
+
+The existing destination-dependent NA behavior is deliberate in these
+regressions: an integer/logical NA promoted to double is finite `-2147483648`
+for `VecType::Numeric`, while `VecType::Integer` rejects that value even when
+the source is real. Positive-only validation still precedes upper-range
+validation. Disabling the whole-number check permits truncation for integer
+output and retains fractions for double output.
+
+The public [conversion tests](../../tests/testthat/testConversionVectors.R)
+separately check exact factors/divisors, vector errors, flattening, and unchanged
+inputs through all three public entry points. The native runner uses the
+existing manual prerequisites and adds no installed entry point, dependency,
+CI job, timing assertion, or sanitizer.
+
+Both source trees pass all 151 native cases with exactly identical value/error
+snapshots.
+
 ## Constrained Pollard rho native regression checks
 
 Run the internal helper checks from the repository root:
@@ -502,7 +597,8 @@ Rscript --vanilla .github/development/test-matrix-workspaces.R [source-root] [re
 ```
 
 The runner extracts `ReduceMatrix()` and `ProcessFreeMat()` verbatim into a
-temporary `cpp11::cpp_source()` wrapper. Unique extraction anchors must remain
+temporary C++17 `cpp11::cpp_source()` wrapper, including the mask alias when
+present. Unique extraction anchors must remain
 valid. It uses the same manual development prerequisites as the other native
 runners and adds no installed entry point or CI dependency.
 
@@ -512,12 +608,15 @@ column permutations, and widths immediately below, at, and above one and two
 bitset words. Independent byte-matrix elimination checks rank and row space;
 nullspace checks verify zero products and the identity on free columns. The
 small triangular fixture also checks exact reduced rows and basis entries.
+For the packed representation, the wrapper reconstructs the full basis in
+mask-width batches. This keeps the independent full-nullspace oracle while
+production retains only the sampleable prefix.
 
 For before/after comparisons, run against both source trees with different
 result paths and compare `identical(readRDS(before), readRDS(after))`. These
 snapshots include every reduced row, column permutation, free column, and basis
-entry. Both versions pass all fixtures and produce identical snapshots when
-reusing the three temporary index vectors. This runner stays development-only,
+entry. The capped-byte baseline and packed implementation pass all 12 fixtures
+and produce identical snapshots. This runner stays development-only,
 with no timing assertion or sanitizer.
 
 ## Solution-search native regression checks
@@ -525,16 +624,21 @@ with no timing assertion or sanitizer.
 Run the internal dependency checks from the repository root:
 
 ```sh
-Rscript --vanilla .github/development/test-solution-search.R [source-root]
+Rscript --vanilla .github/development/test-solution-search.R [source-root] [results.rds]
 ```
 
 The [runner](test-solution-search.R) extracts `GetSolution()` verbatim from
-production source and compiles it in a temporary `cpp11::cpp_source()` wrapper.
+production source and compiles it in a temporary C++17 `cpp11::cpp_source()` wrapper.
 For older sources, it also includes `MyIntToBit()` and adapts the wrapper to the
 previous helper signature. All extraction anchors must remain unique; an
 optional source root permits the same cases to check the baseline. It uses the
 manual development dependencies listed for the rho runner and GMP's headers
 and library, without an installed test entry point or CI changes.
+
+The wrapper constructs GMP mask bounds from decimal strings and converts
+validated selections through `std::stoull()`. It does not use GMP's
+unsigned-long-sized `get_ui()`, so bit 63 and the all-ones 64-bit mask reach
+the actual helper even on platforms with 32-bit `unsigned long`.
 
 The R oracle computes selection with matrix multiplication modulo two and
 exponents with column sums, then independently reconstructs the GCD result.
@@ -543,16 +647,21 @@ useful and trivial dependencies, odd parity including the sign column,
 rectangular matrices, zero columns, and full exponent sums exceeding 255.
 The zero-exponent cases include an all-zero exponent vector (the empty
 product must remain one) and inactive columns before and after an active
-factor. All 172 cases pass before and after replacing the temporary bit-vector
-allocation with direct sampling-mask traversal.
-Unsigned-long boundary masks also check that higher basis rows remain
-unselected under the existing sampling policy. Every call verifies that only
-its designated thread's result and factor slots can change.
+factor. Sign-only even/odd cases and an unused trailing factor-base entry check
+that sign parity is retained and reconstruction stops at the exponent-vector
+bound. All 357 cases pass for the capped-byte baseline and packed implementation
+with identical snapshots: 26 useful dependencies and 331 trivial or rejected
+ones on the local 64-bit-long host. Native 64-bit and supplemental simulated
+32-bit boundary masks also check that higher basis rows remain unselected
+beyond the chosen mask width. Every
+call verifies that only its designated thread's result and factor slots can
+change. The simulated width is not another platform's ABI validation.
 
 The existing fixed 162-bit serial/parallel MPQS regression supplies public
 integration coverage. The native runner remains development-only and excluded
-from the package archive and CI. It makes no timing assertions and does not
-change or test a wider dependency-sampling policy.
+from the package archive and CI. It makes no timing assertions. Production
+uses 64-bit masks on every platform; the simulated 32-bit copy is supplemental
+coverage, not the Windows production path.
 
 ## Sampled nullspace basis native regression checks
 
@@ -570,26 +679,34 @@ prefix, nullspace products, and free-column identity. The original nullity,
 sampling limit, sample count, and sample order are also checked. Both native
 runners accept the previous helper signature for before/after comparisons.
 
-Cases cover one free variable, nullities immediately below, at, and above the
-mask width, and larger nullities; contiguous and noncontiguous free columns;
+Cases cover nullities 1, 4, 8, immediately below, at, and above the mask width,
+and larger nullities; contiguous and noncontiguous free columns;
 and thread counts 1, 2, and 8. Zero, low-bit, highest-bit, and combined masks
 reach the actual `GetSolution()` helper. The native copy uses the production
 mask type unchanged. A supplemental copy substitutes a 32-bit mask type and
-matching unsigned-one literals to exercise that boundary on a 64-bit-long host;
+matching unsigned-one literals to exercise that boundary on this host;
 this is not another platform's ABI or standard-library validation.
+
+The production `BasisMask` alias is `std::uint64_t`; fixed-width sources must
+report 64 mask bits. Exact legacy native-sampling comparisons below apply on
+64-bit-long hosts. On platforms with 32-bit `unsigned long`, the fixed-width
+implementation intentionally expands the sampleable basis from 32 to 64 rows
+and can change sampled dependencies. This does not promise identical random
+sequences across different standard-library implementations.
 
 Run both source trees with separate result paths and compare
 `identical(readRDS(before), readRDS(after))`. Snapshots retain the sampleable
 basis prefix, original nullity, sampling limits and sequences, selections, and
 factor results; omitted rows are excluded from the comparison. The runner
-reports stored and full basis sizes separately so the intended storage reduction
-can also be checked. The original, capped, and final sources pass all 60 setup
-cases and 300 dependency checks with identical snapshots, including after direct
-mask traversal and native sampling-limit calculation. On the local 64-bit-long
-host, the native and simulated fixtures together store 168,600 basis bytes after
-the cap, versus
-246,672 before it, matching the independently calculated capped size. These
-fixture totals are not a peak-memory or end-to-end timing measurement.
+reports stored and full basis sizes separately. The capped-byte baseline and
+packed implementation pass all 84 setup cases and 420 dependency checks with
+identical snapshots. Across the native and simulated fixtures, element storage
+changes from 170,280 capped-byte basis bytes to 23,160 packed bytes. The full,
+uncapped byte basis would occupy 248,352 bytes; that earlier cap is not part of
+the packed representation's savings. Fixed-word storage can be larger at low
+nullity: native fixtures with nullities 1, 8, and 64 use 48, 104, and 552 packed
+bytes versus 6, 104, and 4,416 capped-byte bytes. These are element-storage
+counts, not peak process memory or end-to-end timings.
 
 These diagnostics use the existing manual native-test prerequisites and add no
 installed entry point, CI dependency, timing assertion, or sanitizer.
@@ -622,6 +739,72 @@ integration coverage. This optimization uses `mpz_root()`'s exactness return
 without changing the search or multiplier propagation. The native runner is
 excluded from package archives and CI and has no timing assertions, sanitizer,
 new CI dependencies, or installed test entry point.
+
+## Combined five-optimization validation (December 6, 2026)
+
+The local `more-optimizations` batch was compared against a read-only archive
+of `ae856827ff40b76b0f106b30a46cc30874191dae`, which already contains the capped
+byte basis. Updated runners from the original checkout were used against both
+source trees. Matrix, sampled-basis, solution-search, exact-division,
+pending-partial, and conversion snapshots all match exactly. The current
+sieve-root runner also passes 900 arithmetic cases and 244 state/sieve cases
+covering 5,188 prime/segment states.
+
+A fresh working-tree source archive built and installed successfully into a
+temporary library on macOS arm64 with R 4.6.1. The loaded package path was
+confirmed to be that temporary installation. All 690 testthat expectations
+pass with no failures, errors, warnings, or skips, including the fixed
+serial/parallel MPQS tests and the new public conversion tests.
+`R CMD check --no-manual` of the same archive finishes with `Status: OK`.
+Repository-index access messages were printed because CRAN/Bioconductor
+indexes were unavailable; the check completed using installed dependencies.
+
+The archive was compared byte-for-byte against 54 working-tree source,
+header, test, and NEWS files. It includes the public conversion tests and
+excludes `.github/development` and compiled objects. NEWS formats remain
+synchronized, the package version remains 1.1.1, and no R package dependencies or CI
+workflows changed. No sanitizers, `--as-cran`, cross-platform validation, or
+end-to-end factoring benchmark above 100 decimal digits were run. The native
+diagnostics establish behavior and storage counts, not end-to-end speedups.
+
+## C++17 pending-node transfer validation (December 6, 2026)
+
+The follow-up replaces unmatched payload insertion with node transfer after
+all matching keys are erased. `DESCRIPTION` and `src/Makevars` explicitly
+request C++17, and the pending-partial runner uses that standard for both
+source trees. Its eight synthetic stages and 24 collections over 648
+polynomials pass, including 9,885 node-identity checks. Ordered result snapshots
+match both the original baseline and the candidate before node transfer.
+
+A fresh source archive installs with `using C++17` reported by R. All 690
+testthat expectations pass without failures, errors, warnings, or skips, and
+`R CMD check --no-manual` finishes with `Status: OK`. Repository-index access
+messages remain as described above. The archive matches 54 working-tree
+source/header/test/NEWS files and includes the updated C++17 requirement.
+Native diagnostics remain excluded; no sanitizers, new R package dependencies,
+CI changes, or end-to-end timing measurements were introduced.
+
+## Fixed-width basis-mask validation (December 6, 2026)
+
+`SolutionSearch.cpp` now uses `BasisMask = std::uint64_t` for packed basis
+storage, selection masks, sampling limits, and random samples. Shifts use
+`BasisMask{1}`; the original nullity, seed, attempt-count formula, and
+rank/stopping guards are retained. Platforms with 32-bit `unsigned long`
+intentionally gain a 64-row sampleable prefix.
+
+All three updated native runners compile with C++17 and retain legacy source
+support. The 12 matrix cases, 84 sampled-basis cases / 420 dependency checks,
+and 357 solution cases pass. On this macOS arm64 host, all three snapshots
+match both the capped-byte baseline and the previous unsigned-long packed
+implementation exactly. Fixed-width sources explicitly report 64 bits;
+highest-bit and all-ones masks exercise the full width. Supplemental 32-bit
+copies do not constitute a Windows or other-platform build.
+
+A fresh archive builds and installs successfully; all 690 testthat expectations
+pass without failures, errors, warnings, or skips. `R CMD check --no-manual`
+finishes with `Status: OK`, with repository-index access messages as above.
+The archive matches 54 working-tree source/header/test/NEWS files. No
+sanitizers, CI changes, new dependencies, or performance claims were added.
 
 ## Native diagnostics and performance studies
 

@@ -38,8 +38,12 @@ cpp11::writable::list run_division_polynomials(std::string value, int segment) {
     std::vector<logType> logs(base.size(), 1);
     std::vector<MPQS::SieveIndex> starts(base.size());
     vec2dint smoothFactors, pairedFactors;
+#ifdef COMBINED_PENDING_PARTIALS
+    hash64partial pending;
+#else
     hash64vec pendingFactors;
     hash64mpz pendingIntervals;
+#endif
     std::vector<mpz_class> smooth, paired, allFactors = {mpz_class(-1)};
     std::vector<std::uint64_t> cofactors;
     for (auto prime : base) allFactors.emplace_back(prime);
@@ -52,13 +56,22 @@ cpp11::writable::list run_division_polynomials(std::string value, int segment) {
         while (mpz_legendre(n.get_mpz_t(), p.get_mpz_t()) != 1);
         allFactors.push_back(p);
         MPQS::SinglePoly(distances, base, logs, smoothFactors, pairedFactors,
-            starts, pendingFactors, pendingIntervals, smooth, cofactors, paired,
+            starts,
+#ifdef COMBINED_PENDING_PARTIALS
+            pending,
+#else
+            pendingFactors, pendingIntervals,
+#endif
+            smooth, cofactors, paired,
             p, n, -64, 0, 128, allFactors.size() - 1, segment, direct, split);
     }
     if (smooth.size() != smoothFactors.size() ||
-        paired.size() != pairedFactors.size() || paired.size() != cofactors.size() ||
-        pendingFactors.size() != pendingIntervals.size())
+        paired.size() != pairedFactors.size() || paired.size() != cofactors.size())
         throw std::runtime_error("Relation storage sizes differ");
+#ifndef COMBINED_PENDING_PARTIALS
+    if (pendingFactors.size() != pendingIntervals.size())
+        throw std::runtime_error("Pending storage sizes differ");
+#endif
 
     int negative = 0, repeated = 0;
     std::vector<std::string> snapshot;
@@ -90,10 +103,19 @@ cpp11::writable::list run_division_polynomials(std::string value, int segment) {
     for (std::size_t i = 0; i < paired.size(); ++i)
         verify("paired", paired[i], pairedFactors[i], cofactors[i], 2);
     std::vector<std::uint64_t> keys;
+#ifdef COMBINED_PENDING_PARTIALS
+    for (const auto& entry : pending) keys.push_back(entry.first);
+#else
     for (const auto& entry : pendingFactors) keys.push_back(entry.first);
+#endif
     std::sort(keys.begin(), keys.end());
     for (auto key : keys)
+#ifdef COMBINED_PENDING_PARTIALS
+        verify("pending", pending.at(key).interval,
+               pending.at(key).factorIndices, key, 1);
+#else
         verify("pending", pendingIntervals.at(key), pendingFactors.at(key), key, 1);
+#endif
 
     cpp11::writable::strings records(snapshot.size());
     for (std::size_t i = 0; i < snapshot.size(); ++i) records[i] = snapshot[i];

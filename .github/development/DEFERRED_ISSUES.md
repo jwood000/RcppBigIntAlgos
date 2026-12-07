@@ -347,7 +347,7 @@ Next step: Include the fix in the next release and record its version here.
 
 ## Parallel polynomial scheduling estimates work after completion
 
-Status: Safety fix merged in [PR #20](https://github.com/jwood000/RcppBigIntAlgos/pull/20) (`9cda1b4`); timing simplification implemented and tested locally; not yet released
+Status: Resolved in main; safety fix merged in [PR #20](https://github.com/jwood000/RcppBigIntAlgos/pull/20) (`9cda1b4`), followed by the timing simplification in [PR #21](https://github.com/jwood000/RcppBigIntAlgos/pull/21) (`af1e163`); not yet released
 Priority: Medium
 Evidence: Source review, guarded native baseline comparison, and serial/parallel public-API checks
 
@@ -359,7 +359,7 @@ value to `std::size_t` is undefined. The original investigation reproduced
 this arithmetic with Clang's float-cast-overflow sanitizer; no sanitizers are
 used for the current fix. A public-API crash has not been established.
 
-The merged helper returns no parallel work before evaluating the estimate when
+The original safety fix returns no parallel work before evaluating the estimate when
 the target is reached or exceeded. It checks floating estimates before
 conversion and bounds duration arithmetic before performing it. The original
 integer-clock multiplication/division order, tick truncation, and 15/30-second
@@ -426,8 +426,8 @@ native-runner review found no actionable defects. No sanitizers were run, and
 no CI workflows or package dependencies changed. This validation does not
 include `--as-cran` or cross-platform checks.
 
-The follow-up timing simplification removes the promoted-representation and
-common-period guards above. It converts elapsed time to floating-point seconds,
+The merged follow-up timing simplification removes the promoted-representation
+and common-period guards above. It converts elapsed time to floating-point seconds,
 checks finite positive timing estimates, and compares by division instead of
 multiplying a potentially large batch count. The time-limited count is capped
 before conversion to `size_t`; fewer than one polynomial still triggers serial
@@ -448,8 +448,70 @@ package expectations pass without failures, warnings, or skips. Independent
 source review found no actionable defects. No sanitizers, new dependencies,
 or CI changes were used. These checks do not establish a performance change.
 
-Next step: Review the timing simplification separately from the
-relation-storage refactor, then record its merge and release here.
+Next step: Include the merged fixes in the next release and record its version here.
+
+## Oversized solution-search thread counts suppress all sampling attempts
+
+Status: Deferred; behavior unchanged in the current five-optimization batch
+Priority: Medium
+Evidence: Source inspection and native sampling-boundary coverage; no end-to-end public reproduction
+
+`SolutionSearch()` in [SolutionSearch.cpp](../../src/SolutionSearch.cpp)
+rounds the attempt count down to a multiple of `nThreads`:
+
+```text
+sampSize = nThreads * (min(myLim, 1000) / nThreads)
+```
+
+The division is integer division. If `nThreads > min(myLim, 1000)`, no
+dependencies are attempted even when sampleable basis rows exist. Counts above
+1,000 always trigger this condition. Public input conversion rejects zero and
+negative thread counts but accepts oversized positive counts; the `maxThreads`
+argument in the public native entry points is currently unused.
+[QuadraticSieve.cpp](../../src/QuadraticSieve.cpp) retains the requested count
+across solution-search retries, so further relation collection cannot resolve
+the above-1,000 case by increasing nullity. No public nontermination run has
+been performed.
+
+The [sampled-basis diagnostic](test-sampled-basis.R) already preserves and
+checks the zero-attempt result for nullity 1 with two or eight threads against
+the baseline. This establishes existing behavior, not desirable behavior. The
+packed rewrite deliberately retains the sampling count, order, and stopping
+policy; it does not introduce this issue.
+
+Next step: Define and test a bounded active-worker count so a nonempty attempt
+budget cannot round down to zero. Cover counts below, equal to, and above both
+the available masks and the 1,000-attempt cap, with serial/parallel factor-result
+slot checks. Decide how to handle oversized public requests without changing
+ordinary sampling behavior, and validate the fix separately from this batch.
+
+## Rank-zero relation matrices skip valid dependencies
+
+Status: Deferred; behavior unchanged in the current five-optimization batch
+Priority: Medium
+Evidence: Source inspection and helper-level arithmetic coverage; public reachability unestablished
+
+`SolutionSearch()` in [SolutionSearch.cpp](../../src/SolutionSearch.cpp)
+requires `newNrow > 0` before preparing the basis and attempting dependencies.
+For a nonempty relation matrix with all-even exponents, the parity matrix has
+rank zero, so this guard skips the search. Every single relation is already a
+parity dependency in that case, although its square congruence may produce only
+trivial factors. The [solution-helper diagnostic](test-solution-search.R)
+includes an all-zero exponent fixture that yields a useful factor pair when
+passed directly to `GetSolution()`; it does not exercise the outer rank guard.
+
+Normal callers in [QuadraticSieve.cpp](../../src/QuadraticSieve.cpp) collect
+relations before invoking solution search, excluding an empty relation set.
+They do not explicitly establish positive parity rank. A public input producing
+an entirely rank-zero collected matrix has not been demonstrated. The guard
+predates the packed rewrite and remains unchanged in this batch.
+
+Next step: Add an actual `SolutionSearch()` regression for nonempty rank-zero
+matrices, including useful and trivial square congruences. Define rank-zero
+basis preparation and sampling explicitly, retaining the mask-width cap and
+checking serial/parallel factor-slot behavior. Treat the empty-matrix calling
+contract separately, and validate any change to the current rank/stopping
+policy outside this batch.
 
 ## Relation storage retains unused polynomials and zero-parity columns
 
@@ -465,6 +527,13 @@ attempted polynomial, even if it produces no relation. `GetSolution()` builds
 dense exponent columns for polynomial primes and paired cofactors whose
 exponents are always even. [SolutionSearch.cpp](../../src/SolutionSearch.cpp)
 then discards those zero-parity columns when building the GF(2) matrix.
+
+The pending-partial map consolidation and payload moves are implemented and
+validated locally with the other three focused optimizations (packed sampled
+basis, conversion views, and skipping the sign exponent without shifting).
+These changes do not implement this refactor: per-polynomial GMP storage and
+dense even-exponent columns remain. See the native diagnostics and combined
+package validation in [testing.md](testing.md).
 
 Proposed representation: retain `X`, a known square multiplier `S`, sign,
 and sparse full factor-base exponents, with the invariant:

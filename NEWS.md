@@ -14,6 +14,10 @@
 
 ## Improvements
 
+* Packed the sampled quadratic-sieve nullspace basis into fixed 64-bit masks for wordwise back-substitution and dependency selection. Platforms with 32-bit `unsigned long` now retain up to 64 sampleable basis rows.
+* Combined pending partial-relation factors and intervals in one map, moved completed relation payloads into their final storage, and transferred unmatched map nodes directly between workers and the master.
+* Removed temporary numeric and integer vector copies during input conversion while retaining validation and input values.
+* Avoided shifting the exponent vector when skipping the sign column during quadratic-sieve square-root reconstruction.
 * Reduced quadratic-sieve dependency-search work by constructing only sampleable basis rows, reading sampling-mask bits directly, and computing sampling limits with native arithmetic. Sampled dependencies and search order are preserved.
 * Reuse temporary index-vector storage during matrix elimination and nullspace back-substitution.
 * Avoided redundant modular exponentiation in Tonelli–Shanks by reusing successive squares and an already-computed power.
@@ -33,6 +37,7 @@
 
 ## Other
 
+* Native code now requires C++17.
 * Expanded continuous-integration checks across R versions and operating systems, including Linux ARM64, and added installation of the native GMP build dependencies on macOS.
 
 # RcppBigIntAlgos 1.1.0

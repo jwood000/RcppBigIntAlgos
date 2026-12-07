@@ -49,8 +49,10 @@ void checked_divexact(mpz_ptr q, mpz_srcptr n, mpz_srcptr d) {
     script <- sub("^--file=", "", script[grepl("^--file=", script)])
     stopifnot(length(script) == 1L)
     wrapper <- readLines(file.path(dirname(script), "test-exact-division.cpp"))
+    combined <- any(grepl("hash64partial", polynomial, fixed = TRUE))
     code <- paste(c('#include <cpp11.hpp>', '#include <gmpxx.h>',
         '#include <algorithm>', '#include <stdexcept>', '#include <sstream>',
+        if (combined) '#define COMBINED_PENDING_PARTIALS',
         include("inst", "include", "Primes.h"),
         include("inst", "include", "MultPoly.h"),
         include("src", "TonelliShanks.cpp"), checked,

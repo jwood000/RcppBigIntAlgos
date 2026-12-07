@@ -21,6 +21,11 @@ main <- function(root, output = NULL) {
     stopifnot(helpersStart < helpersEnd, helpersEnd < setupStart, setupStart < setupEnd)
     helpers <- source[seq.int(helpersStart, helpersEnd - 1L)]
     legacySignature <- any(grepl("std::size_t lenFree,", helpers, fixed = TRUE))
+    maskAlias <- grep("^using BasisMask = ", source, value = TRUE)
+    stopifnot(length(maskAlias) <= 1L)
+    fixedMask <- length(maskAlias) == 1L
+    if (!fixedMask) maskAlias <- "using BasisMask = unsigned long int;"
+    packed <- any(grepl("std::vector<(BasisMask|unsigned long int)> &freeMat", helpers))
     setup <- source[seq.int(setupStart, setupEnd)]
     header <- encodeString(file.path(root, "inst", "include", "ReduceMatrix.h"), quote = '"')
     before <- '
@@ -47,12 +52,12 @@ cpp11::writable::list run(cpp11::integers input, int rows, int cols, int threads
     const std::size_t width = std::numeric_limits<Mask>::digits;
     const std::size_t represented = std::min(lenFree, width);
     const Mask expectedLimit = represented == width ? std::numeric_limits<Mask>::max() :
-        (Mask(1) << represented) - 1;
+        (Mask{1} << represented) - Mask{1};
     std::mt19937 referenceEngine(42);
     std::uniform_int_distribution<Mask> referenceDistribution(1, expectedLimit);
     for (auto mask : sample) if (mask != referenceDistribution(referenceEngine))
         cpp11::stop("Production sample order changed");
-    const Mask top = Mask(1) << (represented - 1);
+    const Mask top = Mask{1} << (represented - 1);
     const std::vector<Mask> masks = {0, 1, top, Mask(top | 1), expectedLimit};
     std::vector<std::uint8_t> exponents(nCols, 0);
     std::vector<mpz_class> base, values(nCols);
@@ -80,15 +85,28 @@ cpp11::writable::list run(cpp11::integers input, int rows, int cols, int threads
             "masks"_nm = outMasks, "outcomes"_nm = outcomes};
 }
 '
+    if (packed) {
+        after <- sub("freeMat, exponents, freeVariables, base", "freeMat, exponents, base",
+                     after, fixed = TRUE)
+        after <- sub("outBasis(freeMat.size())", "outBasis(freeVariables.size() * nCols)",
+                     after, fixed = TRUE)
+        after <- sub("for (std::size_t i = 0; i < freeMat.size(); ++i) outBasis[i] = freeMat[i];",
+                     'for (std::size_t i = 0; i < freeVariables.size(); ++i)
+        for (std::size_t j = 0; j < nCols; ++j)
+            outBasis[i * nCols + j] = (freeMat[j] >> i) & Mask{1};', after, fixed = TRUE)
+        after <- sub("freeVariables[i] + myMin", "freeVariables[i]", after, fixed = TRUE)
+    }
     if (legacySignature) after <- sub("masks[i], 1, res);",
         "masks[i], lenFree, 1, res);", after, fixed = TRUE)
-    # The native copy is verbatim. A second copy substitutes the mask type and
-    # its 1UL literals to exercise 32-bit mask arithmetic on this host; it is not
-    # a claim of testing another platform's ABI or standard library.
-    nativeCode <- c("namespace native_mask {", "using Mask = unsigned long int;",
+    # Keep the production alias and helper/setup bodies unchanged in the native
+    # copy. The supplemental copy narrows masks to 32 bits for comparison with
+    # historical behavior; production fixed-width masks remain 64 bits on every
+    # supported platform. This is not another platform's ABI/library test.
+    nativeCode <- c("namespace native_mask {", maskAlias, "using Mask = BasisMask;",
                     helpers, before, setup, after, "}")
     simulatedCode <- gsub("unsigned long int", "std::uint32_t", nativeCode, fixed = TRUE)
-    simulatedCode <- gsub("\\b1UL\\b", "Mask(1)", simulatedCode)
+    simulatedCode <- gsub("std::uint64_t", "std::uint32_t", simulatedCode, fixed = TRUE)
+    simulatedCode <- gsub("\\b1UL\\b", "Mask{1}", simulatedCode)
     simulatedCode[1L] <- "namespace mask32 {"
     wrapper <- '
 [[cpp11::register]]
@@ -97,9 +115,9 @@ cpp11::writable::list run_sampled_basis(cpp11::integers input, int rows, int col
     return simulated ? mask32::run(input, rows, cols, threads) : native_mask::run(input, rows, cols, threads);
 }
 [[cpp11::register]]
-int sampled_mask_bits() { return std::numeric_limits<unsigned long>::digits; }
+int sampled_mask_bits() { return std::numeric_limits<native_mask::Mask>::digits; }
 '
-    code <- paste(c('#include <cpp11.hpp>', '#include <algorithm>', '#include <limits>',
+    code <- paste(c('#include <cpp11.hpp>', '#include <algorithm>', '#include <cstdint>', '#include <limits>',
                     '#include <random>', '#include <string>', paste("#include", header),
                     reduce[seq.int(reduceStart, length(reduce))], nativeCode, simulatedCode, wrapper),
                   collapse = "\n")
@@ -107,7 +125,8 @@ int sampled_mask_bits() { return std::numeric_limits<unsigned long>::digits; }
     on.exit(if (is.na(oldLibs)) Sys.unsetenv("PKG_LIBS") else Sys.setenv(PKG_LIBS = oldLibs), add = TRUE)
     Sys.setenv(PKG_LIBS = paste(Sys.getenv("PKG_LIBS"), "-lgmp"))
     native <- new.env(parent = globalenv())
-    cpp11::cpp_source(code = code, env = native, cxx_std = "CXX14")
+    cpp11::cpp_source(code = code, env = native, cxx_std = "CXX17")
+    if (fixedMask) stopifnot(native$sampled_mask_bits() == 64L)
 
     # Independent byte-matrix Gauss-Jordan elimination solves the full basis
     # for the production pivot columns, without using its back-substitution.
@@ -135,10 +154,10 @@ int sampled_mask_bits() { return std::numeric_limits<unsigned long>::digits; }
         list(free = free, basis = basis)
     }
     results <- list()
-    storedBytes <- fullBytes <- cases <- 0L
+    storedBytes <- cappedBytes <- fullBytes <- cases <- 0L
     for (simulated in c(FALSE, TRUE)) {
         width <- if (simulated) 32L else native$sampled_mask_bits()
-        for (nullity in c(1L, width - 1L, width, width + 1L, 2L * width + 7L)) {
+        for (nullity in c(1L, 4L, 8L, width - 1L, width, width + 1L, 2L * width + 7L)) {
             for (gaps in c(FALSE, TRUE)) {
                 rank <- 5L
                 pivots <- diag(rank)
@@ -198,7 +217,8 @@ int sampled_mask_bits() { return std::numeric_limits<unsigned long>::digits; }
                     answer$selections <- selections
                     name <- paste(if (simulated) "mask32" else "native", nullity, gaps, threads, sep = "_")
                     results[[name]] <- answer
-                    storedBytes <- storedBytes + length(basis)
+                    storedBytes <- storedBytes + if (packed) ncol(a) * width / 8L else length(basis)
+                    cappedBytes <- cappedBytes + keep * ncol(a)
                     fullBytes <- fullBytes + length(oracle$basis)
                     cases <- cases + 1L
                 }
@@ -207,7 +227,9 @@ int sampled_mask_bits() { return std::numeric_limits<unsigned long>::digits; }
     }
     if (!is.null(output)) saveRDS(results, output)
     cat(sprintf("Passed %d sampled-basis cases and %d dependency checks (native and simulated 32-bit masks).\n", cases, cases * 5L))
-    cat(sprintf("Stored basis bytes across fixtures: %d; full basis bytes: %d.\n", storedBytes, fullBytes))
+    cat(sprintf("Stored basis bytes across fixtures: %d; capped byte basis: %d; full byte basis: %d.\n",
+                storedBytes, cappedBytes, fullBytes))
+    if (packed) cat("Packed storage uses sizeof(mask) bytes per relation; low nullity can use more bytes than the capped byte basis.\n")
 }
 
 args <- commandArgs(trailingOnly = TRUE)
