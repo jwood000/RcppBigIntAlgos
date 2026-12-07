@@ -15,32 +15,18 @@ void require_relation(bool okay, const char* message) {
 
 TestPending read_pending(const Polynomial& poly) {
     TestPending out;
-#ifdef COMBINED_PENDING_PARTIALS
     for (const auto& item : poly.pendingPartials)
         out.emplace(item.first, TestPartial{item.second.factorIndices,
                                            item.second.interval});
-#else
-    require_relation(poly.partFactorsMap.size() == poly.partIntvlMap.size(),
-                     "Pending maps differ in size");
-    for (const auto& item : poly.partFactorsMap)
-        out.emplace(item.first, TestPartial{item.second,
-                                           poly.partIntvlMap.at(item.first)});
-#endif
     return out;
 }
 
 void add_pending(Polynomial& poly, std::uint64_t key,
                  const std::vector<int>& factors, const mpz_class& interval) {
-#ifdef COMBINED_PENDING_PARTIALS
     poly.pendingPartials.emplace(key, PendingPartial{factors, interval});
-#else
-    poly.partFactorsMap.emplace(key, factors);
-    poly.partIntvlMap.emplace(key, interval);
-#endif
 }
 
 void merge_into(Polynomial& worker, Polynomial& master) {
-#ifdef NODE_TRANSFER_PENDING_PARTIALS
     // Unmatched entries must retain their mapped-object addresses: moving
     // payloads into newly allocated map nodes would not satisfy this check.
     std::vector<std::pair<std::uint64_t, const PendingPartial*>> unmatched;
@@ -48,19 +34,11 @@ void merge_into(Polynomial& worker, Polynomial& master) {
         if (master.pendingPartials.count(item.first) == 0)
             unmatched.emplace_back(item.first, &item.second);
     }
-#endif
     worker.MergeMaster(master.powsOfSmooths, master.powsOfPartials,
-#ifdef COMBINED_PENDING_PARTIALS
                        master.pendingPartials,
-#else
-                       master.partFactorsMap, master.partIntvlMap,
-#endif
                        master.smoothInterval, master.largeCoFactors,
                        master.partialInterval);
-#ifdef COMBINED_PENDING_PARTIALS
     require_relation(worker.pendingPartials.empty(), "Consumed worker not cleared");
-#endif
-#ifdef NODE_TRANSFER_PENDING_PARTIALS
     for (const auto& item : unmatched) {
         const auto found = master.pendingPartials.find(item.first);
         require_relation(found != master.pendingPartials.end() &&
@@ -68,7 +46,6 @@ void merge_into(Polynomial& worker, Polynomial& master) {
                          "Unmatched pending node was not transferred intact");
         ++transferredNodeChecks;
     }
-#endif
     // FactorParallel refreshes these counters after its ordered merge loop.
     master.nSmooth = master.smoothInterval.size();
     master.nPartial = master.partialInterval.size();
@@ -78,32 +55,28 @@ void merge_into(Polynomial& worker, Polynomial& master) {
                      "Completed relation vectors/counters differ");
 }
 
-struct RelationSnapshot {
-    std::vector<std::string> records;
+struct RelationCounts {
     int smooth = 0, paired = 0, pending = 0, negative = 0, repeated = 0;
 };
 
-RelationSnapshot snapshot(const Polynomial& poly, const mpz_class& n,
+RelationCounts check_relations(const Polynomial& poly, const mpz_class& n,
                           const std::vector<mpz_class>& allFactors) {
-    RelationSnapshot out;
+    RelationCounts out;
     require_relation(poly.smoothInterval.size() == poly.powsOfSmooths.size() &&
         poly.partialInterval.size() == poly.powsOfPartials.size() &&
         poly.partialInterval.size() == poly.largeCoFactors.size(),
         "Relation vector sizes differ");
-    auto verify = [&](const char* kind, const mpz_class& x,
+    auto verify = [&](const mpz_class& x,
                       const std::vector<int>& factors, std::uint64_t key,
                       int exponent) {
         mpz_class rhs(1), cofactor(std::to_string(key));
         for (int i = 0; i < exponent; ++i) rhs *= cofactor;
         std::vector<int> counts(allFactors.size());
-        std::ostringstream record;
-        record << kind << ':' << x.get_str() << ':' << key << ':';
         for (auto index : factors) {
             require_relation(index >= 0 && static_cast<std::size_t>(index) <
                              allFactors.size(), "Invalid factor index");
             rhs *= allFactors[index];
             ++counts[index];
-            record << index << ',';
         }
         const mpz_class delta = x * x - rhs;
         require_relation(mpz_divisible_p(delta.get_mpz_t(), n.get_mpz_t()),
@@ -111,30 +84,23 @@ RelationSnapshot snapshot(const Polynomial& poly, const mpz_class& n,
         out.negative += counts[0] != 0;
         out.repeated += std::any_of(counts.begin() + 1, counts.end(),
                                    [](int count) { return count > 1; });
-        out.records.push_back(record.str());
     };
     for (std::size_t i = 0; i < poly.smoothInterval.size(); ++i)
-        verify("smooth", poly.smoothInterval[i], poly.powsOfSmooths[i], 1, 0);
+        verify(poly.smoothInterval[i], poly.powsOfSmooths[i], 1, 0);
     for (std::size_t i = 0; i < poly.partialInterval.size(); ++i)
-        verify("paired", poly.partialInterval[i], poly.powsOfPartials[i],
+        verify(poly.partialInterval[i], poly.powsOfPartials[i],
                poly.largeCoFactors[i], 2);
     const auto pending = read_pending(poly); // Canonicalize pending keys only.
     for (const auto& item : pending)
-        verify("pending", item.second.interval, item.second.factors, item.first, 1);
+        verify(item.second.interval, item.second.factors, item.first, 1);
     out.smooth = poly.smoothInterval.size();
     out.paired = poly.partialInterval.size();
     out.pending = pending.size();
     return out;
 }
 
-cpp11::writable::strings records_to_r(const std::vector<std::string>& records) {
-    cpp11::writable::strings out(records.size());
-    for (std::size_t i = 0; i < records.size(); ++i) out[i] = records[i];
-    return out;
-}
-
 [[cpp11::register]]
-cpp11::writable::strings run_pending_synthetic() {
+int run_pending_synthetic() {
     const mpz_class n(77);
     const std::vector<mpz_class> factors = {-1, 2, 23, 67, 7, 19, 3, 17};
     Polynomial master(factors.size());
@@ -145,11 +111,10 @@ cpp11::writable::strings run_pending_synthetic() {
     master.partialInterval = {363};
     master.largeCoFactors = {11};
     add_pending(master, 11, {1, 1}, 11);
-    std::vector<std::string> all;
+    int stages = 0;
     auto save = [&]() {
-        const auto state = snapshot(master, n, factors);
-        all.push_back("stage");
-        all.insert(all.end(), state.records.begin(), state.records.end());
+        check_relations(master, n, factors);
+        ++stages;
     };
     { Polynomial empty(factors.size()); merge_into(empty, master); }
     save();
@@ -213,7 +178,7 @@ cpp11::writable::strings run_pending_synthetic() {
         merge_into(worker, master);
     }
     save();
-    return records_to_r(all);
+    return stages;
 }
 
 [[cpp11::register]]
@@ -268,7 +233,7 @@ cpp11::writable::list run_pending_collection(std::string value, int segment,
                 ++prefixes;
                 unpaired.erase(found);
             }
-            snapshot(poly, n, allFactors);
+            check_relations(poly, n, allFactors);
         }
     };
     Polynomial master(base.size());
@@ -281,13 +246,12 @@ cpp11::writable::list run_pending_collection(std::string value, int segment,
             collect(worker, 3 + i * (24 / workers), 24 / workers);
             merge_into(worker, master);
         }
-        snapshot(master, n, allFactors);
+        check_relations(master, n, allFactors);
     }
     { Polynomial empty(base.size()); merge_into(empty, master); }
-    const auto answer = snapshot(master, n, allFactors);
+    const auto answer = check_relations(master, n, allFactors);
     using namespace cpp11::literals;
-    return {"records"_nm = records_to_r(answer.records),
-            "smooth"_nm = answer.smooth, "paired"_nm = answer.paired,
+    return {"smooth"_nm = answer.smooth, "paired"_nm = answer.paired,
             "pending"_nm = answer.pending, "stored_prefix"_nm = prefixes,
             "negative"_nm = answer.negative, "repeated"_nm = answer.repeated};
 }

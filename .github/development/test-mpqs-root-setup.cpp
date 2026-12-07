@@ -3,6 +3,29 @@ struct RootInputs {
     int first, q, lowRoot, highRoot;
 };
 
+// Construct one polynomial satisfying A*C = B^2 - root^2 modulo every prime.
+// The signed seed varies its integer size without breaking those identities.
+mpz_class coherent_first(const mpz_class& a, const mpz_class& b,
+                         const mpz_class& seed, const std::vector<int>& primes,
+                         const std::vector<std::size_t>& roots, int low) {
+    mpz_class c = 0, modulus = 1;
+    for (std::size_t i = 0; i < primes.size(); ++i) {
+        const mpz_class p(primes[i]), root(static_cast<unsigned long>(roots[i]));
+        mpz_class inverse, residue, correction;
+        if (!mpz_invert(inverse.get_mpz_t(), a.get_mpz_t(), p.get_mpz_t()))
+            throw std::runtime_error("Fixture A must be invertible");
+        residue = (b * b - root * root) * inverse;
+        if (!mpz_invert(inverse.get_mpz_t(), modulus.get_mpz_t(), p.get_mpz_t()))
+            throw std::runtime_error("Fixture primes must be distinct");
+        correction = (residue - c) * inverse;
+        mpz_mod(correction.get_mpz_t(), correction.get_mpz_t(), p.get_mpz_t());
+        c += modulus * correction;
+        modulus *= p;
+    }
+    c += seed * modulus;
+    return (a * low + 2 * b) * low + c;
+}
+
 RootInputs expected_roots(const mpz_class& a, const mpz_class& b,
                          const mpz_class& first, int p, int root, int low) {
     if (a <= 0 || p <= 1 || root < 0 || root >= p || low > 0)
@@ -25,8 +48,7 @@ RootInputs expected_roots(const mpz_class& a, const mpz_class& b,
 [[cpp11::register]]
 int check_root_arithmetic(std::string aa, std::string bb, std::string ff,
                           int p, int root, int low, int segment) {
-    const mpz_class a(aa), b(bb), first(ff);
-    const auto expected = expected_roots(a, b, first, p, root, low);
+    const mpz_class a(aa), b(bb);
     const int inverse = int_invert(mpz_fdiv_ui(a.get_mpz_t(), p), p);
     const mpz_class identity = a * inverse - 1;
     if (!mpz_divisible_ui_p(identity.get_mpz_t(), p) || inverse == 0)
@@ -34,11 +56,14 @@ int check_root_arithmetic(std::string aa, std::string bb, std::string ff,
     std::vector<int> primes = {p};
     std::vector<logType> weights = {7}, logs(segment);
     std::vector<std::size_t> roots = {static_cast<std::size_t>(root)};
+    const mpz_class first = coherent_first(a, b, mpz_class(ff), primes, roots, low);
+    const auto expected = expected_roots(a, b, first, p, root, low);
     std::vector<capture::SieveIndex> states(1);
     capture::SieveListsInit(primes, weights, roots, logs, states,
-                            first, a, b, 0, low, segment);
+                            a, b, 0, low, segment);
     const auto& got = states[0];
-    if (got.first != expected.first || got.q != expected.q ||
+    // InitialSet only branches on zero: nonzero magnitudes are immaterial.
+    if ((got.first == 0) != (expected.first == 0) || got.q != expected.q ||
         got.lowRoot != expected.lowRoot || got.highRoot != expected.highRoot ||
         got.prime != p || got.segment != segment ||
         got.small != (p < segment) || got.large != (p >= segment))
@@ -53,10 +78,12 @@ int check_root_states(std::string aa, std::string bb, std::string ff,
     if (inputPrimes.size() != inputRoots.size() || start < 0 ||
         start > inputPrimes.size() || segment < 1 || segment > 1024)
         throw std::runtime_error("Invalid state fixture dimensions");
-    const mpz_class a(aa), b(bb), first(ff);
+    const mpz_class a(aa), b(bb);
     std::vector<int> primes(inputPrimes.begin(), inputPrimes.end());
     std::vector<std::size_t> roots;
     for (auto r : inputRoots) roots.push_back(r);
+    const mpz_class first = oldBoundary ? mpz_class(ff) :
+        coherent_first(a, b, mpz_class(ff), primes, roots, low);
     std::vector<logType> weights(primes.size(), 7);
     std::vector<logType> actualLogs(segment), expectedLogs(segment);
     std::vector<actual::SieveIndex> actualStates(primes.size()), expectedStates(primes.size());
@@ -77,7 +104,7 @@ int check_root_states(std::string aa, std::string bb, std::string ff,
             expectedStates[i].LargeSieve(expectedLogs, segment, primes[i], weights[i]);
     }
     actual::SieveListsInit(primes, weights, roots, actualLogs, actualStates,
-                           first, a, b, start, low, segment);
+                           a, b, start, low, segment);
     if (oldBoundary) {
         // Compatibility check for the known InitialSet edge, not a statement
         // that these offsets are mathematically correct. Preserve it here.

@@ -47,7 +47,7 @@ struct SieveIndex {
         Sys.setenv(PKG_LIBS = oldLibs), add = TRUE)
     Sys.setenv(PKG_LIBS = paste(Sys.getenv("PKG_LIBS"), "-lgmp"))
     native <- new.env(parent = globalenv())
-    cpp11::cpp_source(code = code, env = native, cxx_std = "CXX14")
+    cpp11::cpp_source(code = code, env = native, cxx_std = "CXX17")
 
     # Boundary arithmetic is captured before InitialSet. Its existing offset
     # formulas are not safe near INT_MAX and are intentionally not exercised
@@ -63,11 +63,17 @@ struct SieveIndex {
         for (a in residues) for (r in roots) {
             for (b in as.character(c(-huge * bigP - 1L,
                                       gmp::as.bigz(0), huge * bigP + 1L))) {
+                # The native oracle constructs C consistent with A, B and the
+                # modular roots; f chooses its signed multiple of the modulus.
                 for (f in as.character(c(-huge * bigP - 1L,
                                           gmp::as.bigz(0), huge * bigP + 1L))) {
-                    signs <- c(signs, native$check_root_arithmetic(
-                        as.character(huge * bigP + a), b, f, p, r, -p, 64L))
-                    count <- count + 1L
+                    lows <- unique(c(0L, -1L, -p,
+                        if (p < 2147483647L) -p - 1L))
+                    for (low in lows) {
+                        signs <- c(signs, native$check_root_arithmetic(
+                            as.character(huge * bigP + a), b, f, p, r, low, 64L))
+                        count <- count + 1L
+                    }
                 }
             }
         }
@@ -79,6 +85,7 @@ struct SieveIndex {
     primes <- c(3L, 5L, 7L, 13L, 31L, 61L, 127L, 257L, 65537L)
     roots <- c(0L, 1L, 6L, 5L, 30L, 17L, 126L, 0L, 65536L)
     # A is a square and invertible modulo every listed factor-base prime.
+    # The native fixture uses CRT to construct C satisfying all modular roots.
     a <- gmp::nextprime(huge)^2L
     stateCount <- calls <- 0L
     for (b in as.character(c(-huge, gmp::as.bigz(0), huge))) {
