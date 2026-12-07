@@ -23,9 +23,10 @@ void ProcessFreeMat(const std::vector<std::bitset<wordSize>> &nullMat,
 
     const std::size_t freeMatSize = freeMat.size();
     const std::size_t adjustedCols = (nCols + wordSize - 1) / wordSize;
+    std::vector<std::size_t> nonTriv;
 
     for (int i = newNrow - 1; i >= 0; --i) {
-        std::vector<std::size_t> nonTriv;
+        nonTriv.clear();
 
         for (std::size_t j = i + 1, myRow = i * adjustedCols; j < nCols; ++j) {
             if (nullMat[myRow + j / wordSize].test(j % wordSize)) {

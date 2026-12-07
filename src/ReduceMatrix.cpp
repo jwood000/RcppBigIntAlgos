@@ -7,9 +7,10 @@ void ReduceMatrix(std::vector<std::bitset<wordSize>> &nullMat,
     const std::size_t matSize = nullMat.size();
     const std::size_t adjustedCols = (nCols + wordSize - 1) / wordSize;
     std::size_t rowInd = 0;
+    std::vector<std::size_t> rows, cols;
 
     for (std::size_t j = 0; j < nCols; ++j) {
-        std::vector<std::size_t> rows;
+        rows.clear();
 
         for (std::size_t d = j / wordSize, i = rowInd + d,
              m = j % wordSize; i < matSize; i += adjustedCols) {
@@ -20,7 +21,7 @@ void ReduceMatrix(std::vector<std::bitset<wordSize>> &nullMat,
         }
 
         if (!rows.empty()) {
-            std::vector<std::size_t> cols;
+            cols.clear();
             auto&& firstRow = rows.front();
 
             if (firstRow != rowInd) {

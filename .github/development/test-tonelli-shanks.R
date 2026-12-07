@@ -105,8 +105,28 @@ cpp11::writable::strings run_tonelli_roots(
     expected <- seeds %% moduli
     expected[opposite] <- moduli[opposite] - expected[opposite]
     count <- count + verify(seeds^2L + 17L * moduli, moduli, expected)
+    exactCount <- length(expected)
+
+    # Additional exact roots from baseline 7001eaf. These multiword primes
+    # have v2(p - 1) = 10, 16, and 32. Seed 1 exits without an update; the
+    # other seeds require repeated updates, including searches reaching r - 1.
+    highModuli <- gmp::as.bigz(c(
+        "39614081257132168796784618497",
+        "3138550867693340381917894711603833208051177722232830099457",
+        "19701003098197239606139520050071806902539869635232723333974146702122860885748605305707133127442457820457331798835201"
+    ))
+    powers <- gmp::as.bigz(2L)^c(10L, 16L, 32L)
+    stopifnot(all((highModuli - 1L) %% powers == 0L),
+              all(((highModuli - 1L) %/% powers) %% 2L == 1L))
+    moduli <- gmp::as.bigz(rep(as.character(highModuli), each = 3L))
+    seeds <- gmp::as.bigz(rep(c(1L, 11L, 123456789L), 3L))
+    opposite <- c(FALSE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE)
+    expected <- seeds
+    expected[opposite] <- moduli[opposite] - expected[opposite]
+    count <- count + verify(seeds^2L + 17L * moduli, moduli, expected)
+    exactCount <- exactCount + length(expected)
     cat(sprintf("All %d native Tonelli-Shanks cases passed (%d exact baseline roots).\n",
-                count, length(expected)))
+                count, exactCount))
 }
 
 args <- commandArgs(trailingOnly = TRUE)
