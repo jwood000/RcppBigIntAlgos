@@ -12,9 +12,17 @@ main <- function(root, output = NULL) {
               length(after) == 1L, first < after)
     header <- encodeString(file.path(root, "inst", "include", "ReduceMatrix.h"),
                            quote = '"')
+    maskAlias <- grep("^using BasisMask = ", source, value = TRUE)
+    stopifnot(length(maskAlias) <= 1L)
+    fixedMask <- length(maskAlias) == 1L
+    if (!fixedMask) maskAlias <- "using BasisMask = unsigned long int;"
+    packed <- any(grepl("std::vector<(BasisMask|unsigned long int)> &freeMat", source))
     wrapper <- '
 [[cpp11::register]]
 int matrix_word_bits() { return wordSize; }
+
+[[cpp11::register]]
+int matrix_mask_bits() { return std::numeric_limits<BasisMask>::digits; }
 
 [[cpp11::register]]
 cpp11::writable::list run_matrix_workspaces(cpp11::integers input, int rows, int cols) {
@@ -51,8 +59,26 @@ cpp11::writable::list run_matrix_workspaces(cpp11::integers input, int rows, int
             "reduced"_nm = outReduced, "free"_nm = outFree, "basis"_nm = outBasis};
 }
 '
-    code <- paste(c('#include <cpp11.hpp>', '#include <algorithm>',
+    if (packed) {
+        # Reconstruct all basis rows in mask-width batches for the existing
+        # full-nullspace oracle and byte-baseline snapshots.
+        wrapper <- sub(
+            "for (std::size_t i = 0; i < free.size(); ++i) basis[i * cols + free[i]] = 1;",
+            'const std::size_t width = std::numeric_limits<BasisMask>::digits;
+    for (std::size_t offset = 0; offset < free.size(); offset += width) {
+        std::vector<BasisMask> packedBasis(cols);
+        const std::size_t count = std::min(width, free.size() - offset);
+        for (std::size_t i = 0; i < count; ++i) packedBasis[free[offset + i]] = BasisMask{1} << i;
+        ProcessFreeMat(reduced, permutation, packedBasis, rank, cols);
+        for (std::size_t i = 0; i < count; ++i) for (int j = 0; j < cols; ++j)
+            basis[(offset + i) * cols + j] = (packedBasis[j] >> i) & BasisMask{1};
+    }', wrapper, fixed = TRUE)
+        wrapper <- sub("if (!free.empty()) ProcessFreeMat(reduced, permutation, basis, rank, cols);",
+                       "", wrapper, fixed = TRUE)
+    }
+    code <- paste(c('#include <cpp11.hpp>', '#include <algorithm>', '#include <cstdint>', '#include <limits>',
                     '#include <stdexcept>', paste("#include", header),
+                    maskAlias,
                     reduce[seq.int(start, length(reduce))],
                     source[seq.int(first, after - 1L)], wrapper), collapse = "\n")
     oldLibs <- Sys.getenv("PKG_LIBS", unset = NA_character_)
@@ -60,7 +86,8 @@ cpp11::writable::list run_matrix_workspaces(cpp11::integers input, int rows, int
         Sys.setenv(PKG_LIBS = oldLibs), add = TRUE)
     Sys.setenv(PKG_LIBS = paste(Sys.getenv("PKG_LIBS"), "-lgmp"))
     native <- new.env(parent = globalenv())
-    cpp11::cpp_source(code = code, env = native, cxx_std = "CXX14")
+    cpp11::cpp_source(code = code, env = native, cxx_std = "CXX17")
+    if (fixedMask) stopifnot(native$matrix_mask_bits() == 64L)
 
     # Independent byte-matrix elimination computes rank, not the production
     # word-packed traversal, pivot permutation, or back-substitution algorithm.

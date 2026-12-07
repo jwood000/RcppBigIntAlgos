@@ -37,6 +37,18 @@
     }
     \subsection{Improvements}{
         \itemize{
+            \item Packed the sampled quadratic-sieve nullspace basis into
+            fixed 64-bit masks for wordwise back-substitution and dependency
+            selection. Platforms with 32-bit \code{unsigned long} now retain
+            up to 64 sampleable basis rows.
+            \item Combined pending partial-relation factors and intervals in one
+            map, moved completed relation payloads into their final storage,
+            and transferred unmatched map nodes directly between workers and
+            the master.
+            \item Removed temporary numeric and integer vector copies during
+            input conversion while retaining validation and input values.
+            \item Avoided shifting the exponent vector when skipping the sign
+            column during quadratic-sieve square-root reconstruction.
             \item Reduced quadratic-sieve dependency-search work by constructing
             only sampleable basis rows, reading sampling-mask bits directly, and
             computing sampling limits with native arithmetic. Sampled dependencies
@@ -79,6 +91,7 @@
     }
     \subsection{Other}{
         \itemize{
+            \item Native code now requires C++17.
             \item Expanded continuous-integration checks across R versions and
             operating systems, including Linux ARM64, and added installation of the
             native GMP build dependencies on macOS.

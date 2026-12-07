@@ -10,8 +10,7 @@ private:
     vec2dint powsOfPartials;
     
     std::vector<MPQS::SieveIndex> myStart;
-    hash64vec partFactorsMap;
-    hash64mpz partIntvlMap;
+    hash64partial pendingPartials;
     
     std::vector<mpz_class> smoothInterval;
     std::vector<std::uint64_t> largeCoFactors;
@@ -27,7 +26,7 @@ private:
     bool bShowStats;
     
     void MergeMaster(vec2dint &powsOfSmoothsBig, vec2dint &powsOfPartialsBig,
-                     hash64vec &partFactorsMapBig, hash64mpz &partIntvlMapBig,
+                     hash64partial &pendingPartialsBig,
                      std::vector<mpz_class> &smoothIntervalBig,
                      std::vector<std::uint64_t> &largeCoFactorsBig, 
                      std::vector<mpz_class> &partialIntervalBig);

@@ -1,7 +1,7 @@
 # Manual development checks; not invoked by R CMD check or CI.
-# Rscript --vanilla .github/development/test-solution-search.R [source-root]
+# Rscript --vanilla .github/development/test-solution-search.R [source-root] [results.rds]
 
-main <- function(root) {
+main <- function(root, output = NULL) {
     root <- normalizePath(root, winslash = "/", mustWork = TRUE)
     source <- readLines(file.path(root, "src", "SolutionSearch.cpp"))
     bits <- grep("^std::vector<std::uint8_t> MyIntToBit\\(", source)
@@ -15,31 +15,36 @@ main <- function(root) {
     # matrix multiplication and column sums instead of copying their loops.
     helper <- source[seq.int(first, after - 1L)]
     legacySignature <- any(grepl("std::size_t lenFree,", helper, fixed = TRUE))
+    alias <- grep("^using BasisMask = std::uint64_t;$", source)
+    stopifnot(length(alias) <= 1L, all(alias < afterBits))
+    fixedMask <- length(alias) == 1L
+    packed <- fixedMask || any(grepl("std::vector<unsigned long int> &freeMat", helper, fixed = TRUE))
     # Retain compatibility with snapshots from before direct mask traversal.
     if (length(bits)) helper <- c(source[seq.int(bits, afterBits - 1L)], helper)
     wrapper <- '
-[[cpp11::register]]
-int solution_mask_bits() {
-    return std::numeric_limits<unsigned long>::digits;
-}
-
-[[cpp11::register]]
-cpp11::writable::list run_solution_search(
+cpp11::writable::list run(
     cpp11::integers basis, cpp11::integers exponents, int rows,
     cpp11::strings base, cpp11::strings values,
     std::string modulus, std::string mask
 ) {
-    const std::size_t columns = base.size() + 1;
-    if (rows <= 0 || basis.size() % rows != 0 || values.size() != rows ||
-        exponents.size() != rows * columns) {
+    if (rows <= 0 || exponents.size() % rows != 0) {
+        cpp11::stop("Invalid solution-search fixture dimensions");
+    }
+    const std::size_t columns = exponents.size() / rows;
+    if (columns == 0 || basis.size() % rows != 0 || values.size() != rows ||
+        base.size() + 1 < columns) {
         cpp11::stop("Invalid solution-search fixture dimensions");
     }
     const std::size_t width = basis.size() / rows;
     const mpz_class selection(mask), n(modulus);
-    if (!mpz_fits_ulong_p(selection.get_mpz_t()) ||
+    const mpz_class maximum(std::to_string(std::numeric_limits<Mask>::max()));
+    if (selection < 0 || selection > maximum ||
         (selection > 0 && mpz_sizeinbase(selection.get_mpz_t(), 2) > width)) {
         cpp11::stop("Fixture selection exceeds the production mask width");
     }
+    // GMP get_ui() follows unsigned-long width and truncates on LLP64.
+    // Parse the checked decimal value through unsigned long long instead.
+    const Mask selectionMask = static_cast<Mask>(std::stoull(selection.get_str()));
     std::vector<std::uint8_t> freeMat(basis.size()), mat(exponents.size());
     for (R_xlen_t i = 0; i < basis.size(); ++i) {
         if (basis[i] < 0 || basis[i] > 1) cpp11::stop("Basis is not binary");
@@ -57,7 +62,7 @@ cpp11::writable::list run_solution_search(
     std::vector<mpz_class> factors = {101, 103, 107, 109, 113, 127};
     std::vector<char> res(3, 1);
     GetSolution(freeMat, mat, freeVariables, primes, interval, factors, n,
-                rows, columns, selection.get_ui(), 1, res);
+                rows, columns, selectionMask, 1, res);
     cpp11::writable::strings outFactors(factors.size());
     cpp11::writable::integers outResult(res.size());
     for (std::size_t i = 0; i < factors.size(); ++i) outFactors[i] = factors[i].get_str();
@@ -66,19 +71,54 @@ cpp11::writable::list run_solution_search(
     return {"factors"_nm = outFactors, "result"_nm = outResult};
 }
 '
-    if (legacySignature) wrapper <- sub("selection.get_ui(), 1, res);",
-        "selection.get_ui(), width, 1, res);", wrapper, fixed = TRUE)
-    code <- paste(c('#include <cpp11.hpp>', '#include <gmpxx.h>',
-                    '#include <cstdint>', '#include <limits>',
-                    '#include <numeric>', '#include <vector>', helper, wrapper),
+    if (legacySignature) wrapper <- sub("selectionMask, 1, res);",
+        "selectionMask, width, 1, res);", wrapper, fixed = TRUE)
+    if (packed) {
+        wrapper <- sub("std::vector<std::uint8_t> freeMat(basis.size()), mat(exponents.size());",
+                       "std::vector<Mask> freeMat(rows);\n    std::vector<std::uint8_t> mat(exponents.size());",
+                       wrapper, fixed = TRUE)
+        wrapper <- sub("freeMat[i] = basis[i];",
+                       'if (basis[i] && i / rows < std::numeric_limits<Mask>::digits)
+            freeMat[i % rows] |= Mask{1} << (i / rows);', wrapper, fixed = TRUE)
+        wrapper <- sub("freeMat, mat, freeVariables, primes", "freeMat, mat, primes",
+                       wrapper, fixed = TRUE)
+    }
+    nativeCode <- c("namespace native_mask {",
+                    if (fixedMask) c(source[alias], "using Mask = BasisMask;") else
+                        "using Mask = unsigned long int;",
+                    helper, wrapper, "}")
+    # A supplemental copy retains 32-bit boundary coverage. Production uses
+    # its extracted alias unchanged; this is not another platform ABI test.
+    simulatedCode <- gsub("unsigned long int", "std::uint32_t", nativeCode, fixed = TRUE)
+    simulatedCode <- gsub("std::uint64_t", "std::uint32_t", simulatedCode, fixed = TRUE)
+    simulatedCode <- gsub("\\b1UL\\b", "Mask{1}", simulatedCode)
+    simulatedCode[1L] <- "namespace mask32 {"
+    exports <- '
+[[cpp11::register]]
+int solution_mask_bits() { return std::numeric_limits<native_mask::Mask>::digits; }
+[[cpp11::register]]
+cpp11::writable::list run_solution_search(
+    cpp11::integers basis, cpp11::integers exponents, int rows,
+    cpp11::strings base, cpp11::strings values,
+    std::string modulus, std::string mask, bool simulated
+) {
+    return simulated ? mask32::run(basis, exponents, rows, base, values, modulus, mask) :
+        native_mask::run(basis, exponents, rows, base, values, modulus, mask);
+}
+'
+    code <- paste(c('#include <cpp11.hpp>', '#include <gmpxx.h>', '#include <bitset>',
+                    '#include <cstdint>', '#include <limits>', '#include <string>',
+                    '#include <numeric>', '#include <vector>', nativeCode, simulatedCode, exports),
                   collapse = "\n")
     oldLibs <- Sys.getenv("PKG_LIBS", unset = NA_character_)
     on.exit(if (is.na(oldLibs)) Sys.unsetenv("PKG_LIBS") else
         Sys.setenv(PKG_LIBS = oldLibs), add = TRUE)
     Sys.setenv(PKG_LIBS = paste(Sys.getenv("PKG_LIBS"), "-lgmp"))
     native <- new.env(parent = globalenv())
-    cpp11::cpp_source(code = code, env = native, cxx_std = "CXX14")
+    cpp11::cpp_source(code = code, env = native, cxx_std = "CXX17")
+    if (fixedMask) stopifnot(native$solution_mask_bits() == 64L)
 
+    results <- list()
     count <- 0L
     successes <- failures <- 0L
     check <- function(basis, exponents, base, values, n, mask) {
@@ -101,22 +141,27 @@ cpp11::writable::list run_solution_search(
         totals <- colSums(exponents[chosen, , drop = FALSE])
         if (any(chosen) && all(totals %% 2L == 0)) {
             x <- prod(values[chosen]) %% n
-            y <- prod(base^as.integer(totals[-1L] / 2L)) %% n
+            y <- prod(head(base, length(totals) - 1L)^as.integer(totals[-1L] / 2L)) %% n
             pair <- c(gmp::gcd.bigz(x - y, n), gmp::gcd.bigz(x + y, n))
             if (all(pair > 1L)) {
                 expected$factors[3:4] <- as.character(pair[order(as.integer(pair))])
                 expected$result[2L] <- 1L
             }
         }
-        actual <- native$run_solution_search(
-            as.integer(t(basis)), as.integer(t(exponents)), nrow(exponents),
-            as.character(base), as.character(values), as.character(n),
-            as.character(mask)
-        )
-        stopifnot(identical(actual, expected))
-        count <<- count + 1L
-        if (expected$result[2L]) successes <<- successes + 1L else
-            failures <<- failures + 1L
+        # Repeat every representable mask with simulated 32-bit arithmetic.
+        # This exercises the mask boundary, not a different platform ABI.
+        for (simulated in if (mask < gmp::as.bigz(2)^32L) c(FALSE, TRUE) else FALSE) {
+            actual <- native$run_solution_search(
+                as.integer(t(basis)), as.integer(t(exponents)), nrow(exponents),
+                as.character(base), as.character(values), as.character(n),
+                as.character(mask), simulated
+            )
+            stopifnot(identical(actual, expected))
+            count <<- count + 1L
+            results[[count]] <<- actual
+            if (expected$result[2L]) successes <<- successes + 1L else
+                failures <<- failures + 1L
+        }
         invisible(actual)
     }
 
@@ -138,6 +183,15 @@ cpp11::writable::list run_solution_search(
     mixed <- check(diag(2L), rbind(c(0L, 0L, 1L, 0L), c(0L, 0L, 1L, 0L)),
                    c(37, 23, 41), c(10, 32), 77, 3)
     stopifnot(identical(mixed$factors[3:4], c("7", "11")))
+
+    # Production can supply an unused factor-base tail. Exponent columns,
+    # rather than the base length, bound reconstruction.
+    tail <- check(diag(2L), exponents, c(23, 37, 99991), c(10, 32), 77, 3)
+    stopifnot(identical(tail$factors[3:4], c("7", "11")))
+    signOnly <- check(matrix(1L, 1L, 1L), matrix(2L, 1L, 1L), 99991, 6, 35, 1)
+    stopifnot(identical(signOnly$factors[3:4], c("5", "7")))
+    oddSign <- check(matrix(1L, 1L, 1L), matrix(1L, 1L, 1L), 99991, 6, 35, 1)
+    stopifnot(oddSign$result[2L] == 0L)
 
     # A useful dependency with exponent sum 510 catches accidental byte
     # accumulation or parity-only reconstruction. Extra columns stay zero.
@@ -178,24 +232,27 @@ cpp11::writable::list run_solution_search(
         for (mask in 0:31) check(basis, exponents, base, makeValues(exponents), 221, mask)
     }
 
-    # Preserve the current unsigned-long sampling boundary: higher basis rows
-    # exist but are unselected, including on platforms with 32-bit long.
-    width <- native$solution_mask_bits()
-    basis <- diag(width + 3L)
-    exponents <- matrix(0L, width + 3L, 2L)
-    exponents[c(1L, width), 2L] <- 1L
-    values <- rep(1L, width + 3L)
-    values[c(1L, width)] <- c(10L, 32L)
-    masks <- c(gmp::as.bigz(0), 1, gmp::as.bigz(2)^(width - 1L),
-               gmp::as.bigz(2)^(width - 1L) + 1L, gmp::as.bigz(2)^width - 1L)
-    for (mask in as.character(masks)) {
-        check(basis, exponents, 23, values, 77, mask)
+    # Check the production mask boundary and the supplemental 32-bit boundary:
+    # higher basis rows exist but remain unselected. Fixed-mask sources exercise
+    # bit 63 and UINT64_MAX even when the host has a 32-bit unsigned long.
+    for (width in unique(c(native$solution_mask_bits(), 32L))) {
+        basis <- diag(width + 3L)
+        exponents <- matrix(0L, width + 3L, 2L)
+        exponents[c(1L, width), 2L] <- 1L
+        values <- rep(1L, width + 3L)
+        values[c(1L, width)] <- c(10L, 32L)
+        masks <- c(gmp::as.bigz(0), 1, gmp::as.bigz(2)^(width - 1L),
+                   gmp::as.bigz(2)^(width - 1L) + 1L, gmp::as.bigz(2)^width - 1L)
+        for (mask in as.character(masks)) {
+            check(basis, exponents, 23, values, 77, mask)
+        }
     }
     stopifnot(successes > 0L, failures > 0L)
-    cat(sprintf("All %d native solution-search cases passed (%d useful, %d rejected/trivial).\n",
+    if (!is.null(output)) saveRDS(results, output)
+    cat(sprintf("All %d solution-search cases passed (native and simulated 32-bit; %d useful, %d rejected/trivial).\n",
                 count, successes, failures))
 }
 
 args <- commandArgs(trailingOnly = TRUE)
-stopifnot(length(args) <= 1L)
-main(if (length(args)) args[[1L]] else ".")
+stopifnot(length(args) <= 2L)
+main(if (length(args)) args[[1L]] else ".", if (length(args) == 2L) args[[2L]] else NULL)

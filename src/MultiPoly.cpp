@@ -1,4 +1,5 @@
 #include "MultPoly.h"
+#include <utility>
 
 namespace MPQS {
 
@@ -90,7 +91,7 @@ namespace MPQS {
                     const std::vector<int> &facBase,
                     const std::vector<logType> &LnFB, vec2dint &powsOfSmooths,
                     vec2dint &powsOfPartials, std::vector<SieveIndex> &myStart,
-                    hash64vec &partFactorsMap, hash64mpz &partIntvlMap,
+                    hash64partial &pendingPartials,
                     std::vector<mpz_class> &smoothInterval,
                     std::vector<uint64_t> &largeCoFactors,
                     std::vector<mpz_class> &partialInterval,
@@ -158,29 +159,28 @@ namespace MPQS {
                 if (cmp(IntVal, 1u) == 0) {
                     // Found a smooth number
                     smoothInterval.push_back(VarA * myIntVal + VarB);
-                    powsOfSmooths.push_back(primeIndexVec);
+                    powsOfSmooths.push_back(std::move(primeIndexVec));
                 } else if (cmp(IntVal, Significand53) < 0) {
                     const uint64_t myKey = static_cast<uint64_t>(
                         IntVal.get_d()
                     );
-                    auto&& pFacIt = partFactorsMap.find(myKey);
+                    auto pFacIt = pendingPartials.find(myKey);
 
-                    if (pFacIt != partFactorsMap.end()) {
+                    if (pFacIt != pendingPartials.end()) {
                         largeCoFactors.push_back(myKey);
                         primeIndexVec.insert(primeIndexVec.begin(),
-                                             pFacIt->second.cbegin(),
-                                             pFacIt->second.cend());
+                                             pFacIt->second.factorIndices.cbegin(),
+                                             pFacIt->second.factorIndices.cend());
 
-                        powsOfPartials.push_back(primeIndexVec);
-                        auto&& intervalIt = partIntvlMap.find(myKey);
+                        powsOfPartials.push_back(std::move(primeIndexVec));
                         partialInterval.push_back((VarA * myIntVal + VarB) *
-                                                  intervalIt->second);
+                                                  pFacIt->second.interval);
 
-                        partFactorsMap.erase(pFacIt);
-                        partIntvlMap.erase(intervalIt);
+                        pendingPartials.erase(pFacIt);
                     } else {
-                        partFactorsMap[myKey] = primeIndexVec;
-                        partIntvlMap[myKey] = VarA * myIntVal + VarB;
+                        pendingPartials.emplace(myKey, PendingPartial{
+                            std::move(primeIndexVec), VarA * myIntVal + VarB
+                        });
                     }
                 }
             }

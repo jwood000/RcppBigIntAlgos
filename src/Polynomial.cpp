@@ -5,6 +5,8 @@
 #include <limits>
 #include <thread>
 #include <memory>
+#include <iterator>
+#include <utility>
 #include <set>
 
 // Determined empirically
@@ -14,7 +16,7 @@ constexpr std::size_t bigFacsFOUR = 4u;
 
 void Polynomial::MergeMaster(
     vec2dint &powsOfSmoothsBig, vec2dint &powsOfPartialsBig,
-    hash64vec &partFactorsMapBig, hash64mpz &partIntvlMapBig,
+    hash64partial &pendingPartialsBig,
     std::vector<mpz_class> &smoothIntervalBig,
     std::vector<std::uint64_t> &largeCoFactorsBig,
     std::vector<mpz_class> &partialIntervalBig
@@ -47,31 +49,31 @@ void Polynomial::MergeMaster(
 
     std::vector<std::uint64_t> deleteLater;
 
-    // First identify intersection
-    for (const auto &pFac: partFactorsMap) {
-        auto&& pFacBigIt = partFactorsMapBig.find(pFac.first);
+    // Emit matches in the worker's existing iteration order before node transfer.
+    // The worker's relation payloads are consumed here; it is discarded next.
+    for (const auto &partial: pendingPartials) {
+        auto masterIt = pendingPartialsBig.find(partial.first);
 
-        if (pFacBigIt != partFactorsMapBig.end()) {
-            largeCoFactorsBig.push_back(pFac.first);
-            pFacBigIt->second.insert(pFacBigIt->second.end(),
-                                     pFac.second.cbegin(), pFac.second.cend());
+        if (masterIt != pendingPartialsBig.end()) {
+            largeCoFactorsBig.push_back(partial.first);
+            auto &factors = masterIt->second.factorIndices;
+            factors.insert(factors.end(), partial.second.factorIndices.cbegin(),
+                           partial.second.factorIndices.cend());
 
-            powsOfPartialsBig.push_back(pFacBigIt->second);
-            partialIntervalBig.push_back(partIntvlMap[pFac.first]
-                                             * partIntvlMapBig[pFac.first]);
-            deleteLater.push_back(pFac.first);
+            powsOfPartialsBig.push_back(std::move(factors));
+            partialIntervalBig.push_back(partial.second.interval *
+                                         masterIt->second.interval);
+            deleteLater.push_back(partial.first);
         }
     }
 
     for (const auto myKey: deleteLater) {
-        partFactorsMap.erase(myKey);
-        partFactorsMapBig.erase(myKey);
-        partIntvlMap.erase(myKey);
-        partIntvlMapBig.erase(myKey);
+        pendingPartials.erase(myKey);
+        pendingPartialsBig.erase(myKey);
     }
 
-    partFactorsMapBig.insert(partFactorsMap.cbegin(), partFactorsMap.cend());
-    partIntvlMapBig.insert(partIntvlMap.cbegin(), partIntvlMap.cend());
+    // Matched keys are gone from both maps, so every remaining node transfers.
+    pendingPartialsBig.merge(pendingPartials);
 }
 
 Polynomial::Polynomial(
@@ -133,7 +135,7 @@ void Polynomial::SievePolys(const std::vector<std::size_t> &SieveDist,
 
         MPQS::SinglePoly(
             SieveDist, facBase, LnFB, powsOfSmooths, powsOfPartials,
-            myStart, partFactorsMap, partIntvlMap, smoothInterval,
+            myStart, pendingPartials, smoothInterval,
             largeCoFactors, partialInterval, mpzFacBase[mpzFacSize - 1],
             myNum, LowBound, theCut, TwiceLenB, mpzFacSize, vecMaxSize,
             strt, vecMaxStrt
@@ -314,7 +316,7 @@ void Polynomial::FactorParallel(
 
         for (std::size_t i = 0; i < nThreads; ++i) {
             vecPoly[i]->MergeMaster(
-                powsOfSmooths, powsOfPartials, partFactorsMap, partIntvlMap,
+                powsOfSmooths, powsOfPartials, pendingPartials,
                 smoothInterval, largeCoFactors, partialInterval
             );
         }
@@ -372,7 +374,7 @@ void Polynomial::FactorSerial(
 
         MPQS::SinglePoly(
             SieveDist, facBase, LnFB, powsOfSmooths, powsOfPartials, myStart,
-            partFactorsMap, partIntvlMap, smoothInterval, largeCoFactors,
+            pendingPartials, smoothInterval, largeCoFactors,
             partialInterval, NextPrime, myNum, LowBound, theCut, TwiceLenB,
             mpzFacSize, vecMaxSize, strt, vecMaxStrt
         );

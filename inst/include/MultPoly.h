@@ -27,7 +27,7 @@ namespace MPQS {
                     const std::vector<int> &facBase,
                     const std::vector<logType> &LnFB, vec2dint &powsOfSmooths,
                     vec2dint &powsOfPartials, std::vector<SieveIndex> &myStart,
-                    hash64vec &partFactorsMap, hash64mpz &partIntvlMap,
+                    hash64partial &pendingPartials,
                     std::vector<mpz_class> &smoothInterval,
                     std::vector<std::uint64_t> &largeCoFactors,
                     std::vector<mpz_class> &partialInterval,
