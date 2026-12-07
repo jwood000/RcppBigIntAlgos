@@ -1,84 +1,46 @@
 #include "cpp11/R.hpp"
 #include "SolutionSearch.h"
 #include "StatsUtils.h"
+#include <cstdint>
 #include <random>
 #include <thread>
 
+using BasisMask = std::uint64_t;
+
 void ProcessFreeMat(const std::vector<std::bitset<wordSize>> &nullMat,
                     const std::vector<std::size_t> &myCols,
-                    std::vector<std::uint8_t> &freeMat,
+                    std::vector<BasisMask> &freeMat,
                     std::size_t newNrow, std::size_t nCols) {
 
-    const std::size_t freeMatSize = freeMat.size();
     const std::size_t adjustedCols = (nCols + wordSize - 1) / wordSize;
-    std::vector<std::size_t> nonTriv;
 
-    for (int i = newNrow - 1; i >= 0; --i) {
-        nonTriv.clear();
-
+    // Reduced pivot columns occupy [0, newNrow); myCols maps reduced columns
+    // to original relation indices, which index freeMat. Pivot masks start at
+    // zero; reverse traversal solves later pivots before their masks are XORed
+    // into earlier ones.
+    for (std::size_t i = newNrow; i-- > 0;) {
         for (std::size_t j = i + 1, myRow = i * adjustedCols; j < nCols; ++j) {
             if (nullMat[myRow + j / wordSize].test(j % wordSize)) {
-                nonTriv.push_back(j);
-            }
-        }
-
-        if (!nonTriv.empty()) {
-            if (nonTriv.front() >= newNrow) {
-                for (std::size_t t = 0, col1 = myCols[i];
-                     t < nonTriv.size(); ++t) {
-
-                    for (std::size_t j = 0,
-                         col2 = myCols[nonTriv[t]];
-                         j < freeMatSize; j += nCols) {
-
-                        if (freeMat[col2 + j]) {
-                            freeMat[col1 + j] = 1u;
-                        }
-                    }
-                }
-            } else {
-                for (std::size_t t = 0, col1 = myCols[i];
-                     t < nonTriv.size(); ++t) {
-
-                    for (std::size_t j = 0,
-                         col2 = myCols[nonTriv[t]];
-                         j < freeMatSize; j += nCols) {
-
-                        freeMat[col1 + j] ^= freeMat[col2 + j];
-                    }
-                }
+                freeMat[myCols[i]] ^= freeMat[myCols[j]];
             }
         }
     }
 }
 
-void GetSolution(const std::vector<std::uint8_t> &freeMat,
+void GetSolution(const std::vector<BasisMask> &freeMat,
                  const std::vector<std::uint8_t> &mat,
-                 const std::vector<std::size_t> &freeVariables,
                  const std::vector<mpz_class> &mpzFacBase,
                  const std::vector<mpz_class> &testInterval,
                  std::vector<mpz_class> &factors, const mpz_class &myNum,
-                 std::size_t nCols, std::size_t matNCols, unsigned long int ind,
+                 std::size_t nCols, std::size_t matNCols, BasisMask ind,
                  std::size_t threadInd, std::vector<char> &res) {
 
     std::vector<std::size_t> ansVec;
-    std::vector<std::uint8_t> posVec(nCols, 0u);
-
     res[threadInd] = 0;
 
-    for (std::size_t i = 0; i < freeVariables.size() && ind;
-         ++i, ind >>= 1) {
-        if (!(ind & 1UL)) {
-            continue;
-        }
-
-        for (std::size_t k = 0, j = i * nCols; k < nCols; ++k, ++j) {
-            posVec[k] ^= freeMat[j];
-        }
-    }
-
     for (std::size_t k = 0; k < nCols; ++k) {
-        if (posVec[k]) {
+        if (std::bitset<std::numeric_limits<BasisMask>::digits>(
+                freeMat[k] & ind).count() % 2u) {
             ansVec.push_back(k);
         }
     }
@@ -100,7 +62,6 @@ void GetSolution(const std::vector<std::uint8_t> &freeMat,
 
         if (myCheck == 0) {
             mpz_class mpzTemp1, mpzTemp2, mpzMin, xMpz, yMpz;
-            yExponents.erase(yExponents.begin());
             xMpz = 1;
             yMpz = 1;
 
@@ -109,13 +70,13 @@ void GetSolution(const std::vector<std::uint8_t> &freeMat,
                 xMpz %= myNum;
             }
 
-            for (std::size_t j = 0; j < yExponents.size(); ++j) {
+            for (std::size_t j = 1; j < yExponents.size(); ++j) {
                 if (yExponents[j] == 0) {
                     continue;
                 }
 
                 mpz_pow_ui(mpzTemp1.get_mpz_t(),
-                           mpzFacBase[j].get_mpz_t(), yExponents[j]);
+                           mpzFacBase[j - 1].get_mpz_t(), yExponents[j]);
                 yMpz *= mpzTemp1;
                 yMpz %= myNum;
             }
@@ -218,37 +179,27 @@ void SolutionSearch(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
         }
 
         std::sort(freeVariables.begin(), freeVariables.end());
-        const std::size_t myMin = freeVariables.front();
 
         const std::size_t lenFree = freeVariables.size();
-        // Sampling uses unsigned-long masks; higher basis rows are never selected.
+        // Each relation column packs up to 64 sampleable basis rows on every platform.
         // Keep the original lenFree for the sampling bounds below.
         freeVariables.resize(std::min(lenFree, static_cast<std::size_t>(
-            std::numeric_limits<unsigned long int>::digits
+            std::numeric_limits<BasisMask>::digits
         )));
-        std::vector<std::uint8_t> freeMat(freeVariables.size() * nCols);
-
-        std::transform(freeVariables.begin(), freeVariables.end(),
-                       freeVariables.begin(),
-                       [myMin](std::size_t f) {return f - myMin;});
-
-        // freeVariables isn't guranteed to be contiguous. That is,
-        // we would have freeVarabiables = {10, 14, 15, 17}. This means
-        // that lenFree = 4, and since the dimensions of freeMat is
-        // based off of the stored row count and not the range of (fV),
-        // we must take care not to access memory we don't own.
+        std::vector<BasisMask> freeMat(nCols);
 
         for (std::size_t i = 0; i < freeVariables.size(); ++i) {
-            freeMat[i * nCols + freeVariables[i] + myMin] = 1u;
+            freeMat[freeVariables[i]] = BasisMask{1} << i;
         }
 
         ProcessFreeMat(nullMat, myCols, freeMat, newNrow, nCols);
         mpz_class cppNum(myNum);
 
         // Saturate before shifting by the mask width or more.
-        const unsigned long int myLim =
-            lenFree >= std::numeric_limits<unsigned long int>::digits ?
-            std::numeric_limits<unsigned long int>::max() : (1UL << lenFree) - 1UL;
+        const BasisMask myLim =
+            lenFree >= std::numeric_limits<BasisMask>::digits ?
+            std::numeric_limits<BasisMask>::max() :
+            (BasisMask{1} << lenFree) - BasisMask{1};
 
         const std::size_t sampSize = nThreads * (
             ((myLim > oneThousand) ? oneThousand : myLim
@@ -256,13 +207,13 @@ void SolutionSearch(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
 
         bool bSuccess = false;
         std::mt19937 mersenne_engine(42);
-        std::uniform_int_distribution<unsigned long int> dist(1, myLim);
+        std::uniform_int_distribution<BasisMask> dist(1, myLim);
 
         auto gen = [&dist, &mersenne_engine](){
             return dist(mersenne_engine);
         };
 
-        std::vector<unsigned long int> sample(sampSize);
+        std::vector<BasisMask> sample(sampSize);
         std::generate(sample.begin(), sample.end(), gen);
 
         if (bShowStats) {
@@ -281,7 +232,7 @@ void SolutionSearch(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
                 for (std::size_t thrd = 0; thrd < nThreads; ++thrd, ++i) {
                     myThreads.emplace_back(
                         std::cref(GetSolution), std::cref(freeMat),
-                        std::cref(mat), std::cref(freeVariables),
+                        std::cref(mat),
                         std::cref(mpzFacBase), std::cref(testInterval),
                         std::ref(vecFactors), std::cref(cppNum), nCols,
                         matNCols, sample[i], thrd, std::ref(res)
@@ -308,7 +259,7 @@ void SolutionSearch(const std::vector<std::uint8_t> &mat, std::size_t matNRows,
             std::vector<char> res(1, 0);
 
             for (std::size_t i = 0; i < sampSize && !res.front(); ++i) {
-                GetSolution(freeMat, mat, freeVariables, mpzFacBase,
+                GetSolution(freeMat, mat, mpzFacBase,
                             testInterval, factors, cppNum, nCols,
                             matNCols, sample[i], 0, res);
             }
