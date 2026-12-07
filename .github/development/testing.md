@@ -477,9 +477,13 @@ with reduced and non-reduced inputs, and check their modular squares.
 Twenty-two exact-root fixtures recorded from baseline `6ff4e51` additionally
 cover all odd prime residue classes modulo 8, nonresidue searches requiring
 candidates up to 11, and 16-, 40-, and 101-digit prime moduli. These preserve
-which of the two roots the existing algorithm selects. The production change
-only replaces the Euler-criterion powers used to search for a nonresidue;
-the subsequent Tonelli-Shanks iterations remain unchanged.
+which of the two roots the existing algorithm selects. Nine additional exact
+roots recorded from baseline `7001eaf` use 96-, 192-, and 384-bit prime moduli
+with `v2(p - 1)` equal to 10, 16, and 32. They cover immediate termination,
+repeated updates, and searches reaching `r - 1`. All 6,313 cases, including
+31 exact roots, pass before and after reusing successive modular squares and
+the already-computed correction factor. The first nonresidue, selected roots,
+and fast branches remain unchanged.
 
 The existing fixed 162-bit semiprime regression in
 [testQuadraticSieve.R](../../tests/testthat/testQuadraticSieve.R) checks exact
@@ -487,6 +491,34 @@ factors and reconstruction through MPQS in serial and parallel. The native
 runner supplies direct coverage of the root-selection branches; it adds no
 installed entry point and remains excluded from the package archive and CI.
 No timing assertion, sanitizer, or additional CI dependency is used.
+
+## Matrix workspace native regression checks
+
+Run the development-only [runner](test-matrix-workspaces.R) from the repository
+root:
+
+```sh
+Rscript --vanilla .github/development/test-matrix-workspaces.R [source-root] [results.rds]
+```
+
+The runner extracts `ReduceMatrix()` and `ProcessFreeMat()` verbatim into a
+temporary `cpp11::cpp_source()` wrapper. Unique extraction anchors must remain
+valid. It uses the same manual development prerequisites as the other native
+runners and adds no installed entry point or CI dependency.
+
+Twelve positive-rank fixtures cover sparse and dense index lists, empty columns,
+changing back-substitution dependencies, full-rank and rank-deficient matrices,
+column permutations, and widths immediately below, at, and above one and two
+bitset words. Independent byte-matrix elimination checks rank and row space;
+nullspace checks verify zero products and the identity on free columns. The
+small triangular fixture also checks exact reduced rows and basis entries.
+
+For before/after comparisons, run against both source trees with different
+result paths and compare `identical(readRDS(before), readRDS(after))`. These
+snapshots include every reduced row, column permutation, free column, and basis
+entry. Both versions pass all fixtures and produce identical snapshots when
+reusing the three temporary index vectors. This runner stays development-only,
+with no timing assertion or sanitizer.
 
 ## Solution-search native regression checks
 

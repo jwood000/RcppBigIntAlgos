@@ -72,21 +72,19 @@ void TonelliShanksC(
 
             while (cmp(TS_7, 1)) {
                 ++m;
-                mpz_mul_2exp(TS_1.get_mpz_t(), TS_8.get_mpz_t(), m);
-                mpz_powm(TS_7.get_mpz_t(), TS_4.get_mpz_t(),
-                         TS_1.get_mpz_t(), p.get_mpz_t());
+                TS_7 *= TS_7;
+                TS_7 %= p;
             }
 
             if (m) {
                 mpz_mul_2exp(TS_1.get_mpz_t(), TS_8.get_mpz_t(), r - m - 1);
                 mpz_powm(TS_1.get_mpz_t(), TS_5.get_mpz_t(),
                          TS_1.get_mpz_t(), p.get_mpz_t());
+                // Reuse b to obtain b^2 before updating the root.
+                TS_5 = TS_1 * TS_1;
+                TS_5 %= p;
                 TS_1 *= TS_6;
                 TS_6 = TS_1 % p;
-
-                mpz_mul_2exp(TS_1.get_mpz_t(), TS_8.get_mpz_t(), r - m);
-                mpz_powm(TS_5.get_mpz_t(), TS_5.get_mpz_t(),
-                         TS_1.get_mpz_t(), p.get_mpz_t());
 
                 TS_1 = TS_4 * TS_5;
                 TS_4 = TS_1 % p;

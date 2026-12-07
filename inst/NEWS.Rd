@@ -37,6 +37,10 @@
     }
     \subsection{Improvements}{
         \itemize{
+            \item Reuse temporary index-vector storage during matrix elimination
+            and nullspace back-substitution.
+            \item Avoided redundant modular exponentiation in Tonelli-Shanks by
+            reusing successive squares and an already-computed power.
             \item Reduced MPQS sieve-root setup work by using 64-bit modular
             arithmetic after reducing the large polynomial coefficients.
             \item Reduced Pollard rho iteration work by using absolute differences in
