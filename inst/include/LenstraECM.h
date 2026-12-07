@@ -15,8 +15,8 @@ static const std::map<unsigned long int, int> CurveLookup = {{50, 8}, {55, 9},
                                                              {100, 18},
                                                              {MaxCurveBound, 19}};
 
-unsigned long int GetMaxCurves(std::size_t maxLoopIter);
-std::vector<unsigned long int> GenerateNPrimes(std::size_t limit);
+// Primes below the final stage bound, plus the first prime at or above it.
+std::vector<unsigned long int> GenerateECMPrimes(std::size_t maxLoopIter);
 
 bool LenstraECM(const mpz_class &n, std::size_t maxLoopIter,
                 const std::vector<unsigned long int> &primes,

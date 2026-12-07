@@ -299,8 +299,7 @@ void FactorECM(mpz_class &n, std::vector<mpz_class> &factors,
 
     const auto myKey = CurveLookup.upper_bound(nDig);
     const std::size_t maxLoopIter = myKey->second;
-    const unsigned long int maxCurves = GetMaxCurves(maxLoopIter);
-    const std::vector<unsigned long int> primes = GenerateNPrimes(maxCurves);
+    const std::vector<unsigned long int> primes = GenerateECMPrimes(maxLoopIter);
 
     std::size_t numCurves = 0;
     std::vector<mpz_class> results(2);
