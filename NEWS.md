@@ -20,6 +20,7 @@
 
 ## Improvements
 
+* Scan MPQS log buffers in blocks of 128 entries, skipping blocks whose maximum does not exceed the existing cutoff while preserving candidate order.
 * Test the residual after trial division for primality before attempting bounded Pollard rho.
 * Use modular exponentiation for large accumulated powers during quadratic-sieve reconstruction, retaining exact powers for small intermediates.
 * Removed a redundant large-integer remainder from each prime's MPQS sieve-root setup by reusing the computed roots.

@@ -9,6 +9,8 @@ Public behavior is covered by [tests/testthat](../../tests/testthat).
 | Area | Conclusion to retain |
 | --- | --- |
 | MPQS roots | `A*Q(x) = (A*x+B)^2-N`; the polynomial prime exceeds the factor base, so `A` is invertible. Root membership replaces a GMP remainder. Existing segment-offset behavior is preserved. |
+| Candidate scan | A maximum reduction skips 128-entry blocks with no values above the cutoff. Promising blocks retain the strict comparison and ascending candidate order, including partial final blocks. |
+| Segment sizing | Keep the existing default: doubled/tripled segments passed correctness checks but showed inconsistent full eight-thread RSA79 gains. Future tuning must preserve the original interval rounding and polynomial sequence. |
 | Relations | Pending factors and intervals share one map entry; unmatched worker nodes transfer without copying. The interval view borrows complete vectors, whose sizes match relation counts. |
 | Dependencies | Deterministic unit free-coordinate assignments and back-substitution construct the full basis. Each relation stores `ceiling(nullity / 64)` packed words; selection masks span every basis vector. Randomness is confined to choosing combinations afterward. Empty, rank-zero, and worker boundaries remain covered. |
 | Reconstruction | Accept a proper divisor and derive its complement by exact division; the two gcds need not be complementary. Large powers use modular arithmetic beyond four times the modulus bit length. The cutoff has synthetic support, not an end-to-end speed guarantee. |

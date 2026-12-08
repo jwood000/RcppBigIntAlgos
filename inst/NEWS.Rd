@@ -55,6 +55,9 @@
     }
     \subsection{Improvements}{
         \itemize{
+            \item Scan MPQS log buffers in blocks of 128 entries, skipping blocks
+            whose maximum does not exceed the existing cutoff while preserving
+            candidate order.
             \item Test the residual after trial division for primality before
             attempting bounded Pollard rho.
             \item Use modular exponentiation for large accumulated powers during
