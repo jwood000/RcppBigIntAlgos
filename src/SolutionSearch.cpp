@@ -3,25 +3,43 @@
 #include "StatsUtils.h"
 #include <cstdint>
 #include <random>
+#include <stdexcept>
 #include <thread>
 
 using BasisMask = std::uint64_t;
 
+void InitializeFreeMat(const std::vector<std::size_t> &freeVariables,
+                       std::vector<BasisMask> &freeMat, std::size_t basisWords) {
+
+    constexpr std::size_t bits = std::numeric_limits<BasisMask>::digits;
+    // One unit free-coordinate assignment per basis vector, packed by relation.
+
+    for (std::size_t i = 0; i < freeVariables.size(); ++i) {
+        const std::size_t column = freeVariables[i] * basisWords + i / bits;
+        freeMat[column] = BasisMask{1} << (i % bits);
+    }
+}
+
 void ProcessFreeMat(const std::vector<std::bitset<wordSize>> &nullMat,
                     const std::vector<std::size_t> &myCols,
                     std::vector<BasisMask> &freeMat,
-                    std::size_t newNrow, std::size_t nCols) {
+                    std::size_t newNrow, std::size_t nCols,
+                    std::size_t basisWords) {
 
     const std::size_t adjustedCols = (nCols + wordSize - 1) / wordSize;
 
     // Reduced pivot columns occupy [0, newNrow); myCols maps reduced columns
-    // to original relation indices, which index freeMat. Pivot masks start at
-    // zero; reverse traversal solves later pivots before their masks are XORed
-    // into earlier ones.
+    // to original relation indices, each occupying basisWords in freeMat.
+    // Pivot masks start at zero; reverse traversal solves later pivots before
+    // their masks are XORed into earlier ones.
     for (std::size_t i = newNrow; i-- > 0;) {
         for (std::size_t j = i + 1, myRow = i * adjustedCols; j < nCols; ++j) {
             if (nullMat[myRow + j / wordSize].test(j % wordSize)) {
-                freeMat[myCols[i]] ^= freeMat[myCols[j]];
+                const std::size_t pivot = myCols[i] * basisWords;
+                const std::size_t column = myCols[j] * basisWords;
+                for (std::size_t word = 0; word < basisWords; ++word) {
+                    freeMat[pivot + word] ^= freeMat[column + word];
+                }
             }
         }
     }
@@ -32,15 +50,20 @@ void GetSolution(const std::vector<BasisMask> &freeMat,
                  const std::vector<mpz_class> &mpzFacBase,
                  const RelationIntervals &testInterval,
                  std::vector<mpz_class> &factors, const mpz_class &myNum,
-                 std::size_t nCols, std::size_t matNCols, BasisMask ind,
+                 std::size_t nCols, std::size_t matNCols,
+                 const BasisMask *selection, std::size_t basisWords,
                  std::size_t threadInd, std::vector<char> &res) {
 
     std::vector<std::size_t> ansVec;
     res[threadInd] = 0;
 
     for (std::size_t k = 0; k < nCols; ++k) {
+        BasisMask selected = 0;
+        for (std::size_t word = 0; word < basisWords; ++word) {
+            selected ^= freeMat[k * basisWords + word] & selection[word];
+        }
         if (std::bitset<std::numeric_limits<BasisMask>::digits>(
-                freeMat[k] & ind).count() % 2u) {
+                selected).count() % 2u) {
             ansVec.push_back(k);
         }
     }
@@ -61,7 +84,7 @@ void GetSolution(const std::vector<BasisMask> &freeMat,
         }
 
         if (myCheck == 0) {
-            mpz_class mpzTemp1, mpzTemp2, mpzMin, xMpz, yMpz;
+            mpz_class mpzTemp1, mpzTemp2, xMpz, yMpz;
             const std::size_t exactPowerBits = 4 * mpz_sizeinbase(myNum.get_mpz_t(), 2);
             xMpz = 1;
             yMpz = 1;
@@ -92,15 +115,14 @@ void GetSolution(const std::vector<BasisMask> &freeMat,
             }
 
             mpzTemp1 = gcd(xMpz - yMpz, myNum);
-            mpzTemp2 = gcd(xMpz + yMpz, myNum);
-
-            if (cmp(mpzTemp1, mpzTemp2) < 0) {
-                mpzMin = mpzTemp1;
-            } else {
-                mpzMin = mpzTemp2;
+            if (cmp(mpzTemp1, 1) == 0 || cmp(mpzTemp1, myNum) == 0) {
+                mpzTemp1 = gcd(xMpz + yMpz, myNum);
             }
 
-            if (cmp(mpzMin, 1) > 0) {
+            if (cmp(mpzTemp1, 1) > 0 && cmp(mpzTemp1, myNum) < 0) {
+                // The two gcds need not be complementary when X shares a
+                // factor with N. Divide by the proper divisor instead.
+                mpz_divexact(mpzTemp2.get_mpz_t(), myNum.get_mpz_t(), mpzTemp1.get_mpz_t());
                 if (cmp(mpzTemp1, mpzTemp2) < 0) {
                     factors[threadInd * 2] = mpzTemp1;
                     factors[threadInd * 2 + 1] = mpzTemp2;
@@ -197,20 +219,17 @@ void SolutionSearchIntervals(const std::vector<std::uint8_t> &mat, std::size_t m
         std::sort(freeVariables.begin(), freeVariables.end());
 
         const std::size_t lenFree = freeVariables.size();
-        // Each relation column packs up to 64 sampleable basis rows on every platform.
-        // Keep the original lenFree for the sampling bounds below.
-        freeVariables.resize(std::min(lenFree, static_cast<std::size_t>(
-            std::numeric_limits<BasisMask>::digits
-        )));
-        std::vector<BasisMask> freeMat(nCols);
-
-        for (std::size_t i = 0; i < freeVariables.size(); ++i) {
-            freeMat[freeVariables[i]] = BasisMask{1} << i;
+        constexpr std::size_t bits = std::numeric_limits<BasisMask>::digits;
+        const std::size_t basisWords = lenFree / bits + (lenFree % bits != 0);
+        std::vector<BasisMask> freeMat;
+        if (nCols > freeMat.max_size() / basisWords) {
+            throw std::length_error("The nullspace basis is too large to represent");
         }
+        freeMat.resize(nCols * basisWords);
+        InitializeFreeMat(freeVariables, freeMat, basisWords);
+        ProcessFreeMat(nullMat, myCols, freeMat, newNrow, nCols, basisWords);
 
-        ProcessFreeMat(nullMat, myCols, freeMat, newNrow, nCols);
-
-        // Only the packed basis is needed during dependency reconstruction.
+        // Only the packed basis is needed during reconstruction.
         std::vector<std::bitset<wordSize>>().swap(nullMat);
         std::vector<std::size_t>().swap(myCols);
         mpz_class cppNum(myNum);
@@ -236,8 +255,32 @@ void SolutionSearchIntervals(const std::vector<std::uint8_t> &mat, std::size_t m
             return dist(mersenne_engine);
         };
 
-        std::vector<BasisMask> sample(sampSize);
-        std::generate(sample.begin(), sample.end(), gen);
+        std::vector<BasisMask> sample(sampSize * basisWords);
+        if (basisWords == 1) {
+            std::generate(sample.begin(), sample.end(), gen);
+        } else {
+            // Sample coefficients only after constructing the full basis.
+            // Individual words may be zero; exclude only the all-zero vector.
+            std::uniform_int_distribution<BasisMask> wordDist(
+                0, std::numeric_limits<BasisMask>::max()
+            );
+            const std::size_t tailBits = lenFree % bits;
+            const BasisMask tailMask = tailBits ?
+                (BasisMask{1} << tailBits) - 1 :
+                std::numeric_limits<BasisMask>::max();
+            for (std::size_t i = 0; i < sampSize; ++i) {
+                auto first = sample.begin() + i * basisWords;
+                auto last = first + basisWords;
+                do {
+                    std::generate(first, last, [&](){
+                        return wordDist(mersenne_engine);
+                    });
+                    *(last - 1) &= tailMask;
+                } while (std::all_of(first, last, [](BasisMask value){
+                    return value == 0;
+                }));
+            }
+        }
 
         if (bShowStats) {
             TwoColumnStats(
@@ -258,7 +301,8 @@ void SolutionSearchIntervals(const std::vector<std::uint8_t> &mat, std::size_t m
                         std::cref(mat),
                         std::cref(mpzFacBase), std::cref(testInterval),
                         std::ref(vecFactors), std::cref(cppNum), nCols,
-                        matNCols, sample[i], thrd, std::ref(res)
+                        matNCols, sample.data() + i * basisWords, basisWords,
+                        thrd, std::ref(res)
                     );
 
                 }
@@ -284,7 +328,7 @@ void SolutionSearchIntervals(const std::vector<std::uint8_t> &mat, std::size_t m
             for (std::size_t i = 0; i < sampSize && !res.front(); ++i) {
                 GetSolution(freeMat, mat, mpzFacBase,
                             testInterval, factors, cppNum, nCols,
-                            matNCols, sample[i], 0, res);
+                            matNCols, sample.data() + i * basisWords, basisWords, 0, res);
             }
         }
     }
