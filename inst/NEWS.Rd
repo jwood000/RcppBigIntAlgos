@@ -14,10 +14,18 @@
             the requested thread count exceeds the attempt budget, and skipping
             valid dependencies in rank-zero relation matrices. Empty relation sets
             now return safely.
+            \item Fixed quadratic-sieve reconstruction returning noncomplementary
+            or trivial factors when a relation shares a factor with the input.
+            A proper divisor now determines its exact complementary factor.
+            \item Fixed divisor-count and encoded-output size overflow in
+            \code{divisorsBig()}. Results beyond the representation limits now
+            produce an error before unsafe allocation or arithmetic.
             \item Fixed parallel ECM continuing to schedule curves after finding a
-            factor and allowing the final worker to exceed its stage boundary.
+            factor, allowing the final worker to exceed its stage boundary, and
+            overflowing worker-count calculations for oversized requests.
             \item Fixed lost prime-factor multiplicities after perfect-power reduction
-            in extended Pollard rho, which could produce incomplete factorizations in
+            in extended Pollard rho and recursive ECM-to-QS fallback, which could
+            produce incomplete factorizations in
             \code{primeFactorizeBig()} and missing divisors in \code{divisorsBig()}.
             \item Fixed a crash when \code{divisorsBig()} receives \code{-1},
             either alone or in a vector. The divisors of \code{-1} are now
@@ -47,6 +55,8 @@
     }
     \subsection{Improvements}{
         \itemize{
+            \item Test the residual after trial division for primality before
+            attempting bounded Pollard rho.
             \item Use modular exponentiation for large accumulated powers during
             quadratic-sieve reconstruction, retaining exact powers for small
             intermediates.
@@ -59,10 +69,10 @@
             including the required lookahead prime and preserving stage exponents
             and curve scheduling. Removed the unused prime-count generator and
             its helpers.
-            \item Packed the sampled quadratic-sieve nullspace basis into
-            fixed 64-bit masks for wordwise back-substitution and dependency
-            selection. Platforms with 32-bit \code{unsigned long} now retain
-            up to 64 sampleable basis rows.
+            \item Construct the full quadratic-sieve nullspace basis deterministically
+            in packed 64-bit words, using additional words when nullity exceeds 64.
+            Dependency selection can use every basis vector; search order is
+            unchanged for nullities up to 64.
             \item Combined pending partial-relation factors and intervals in one
             map, moved completed relation payloads into their final storage,
             and transferred unmatched map nodes directly between workers and
@@ -71,10 +81,8 @@
             input conversion while retaining validation and input values.
             \item Avoided shifting the exponent vector when skipping the sign
             column during quadratic-sieve square-root reconstruction.
-            \item Reduced quadratic-sieve dependency-search work by constructing
-            only sampleable basis rows, reading sampling-mask bits directly, and
-            computing sampling limits with native arithmetic. Sampled dependencies
-            and search order are preserved.
+            \item Reduced quadratic-sieve dependency-search work by reading packed
+            selection masks directly and computing sampling limits with native arithmetic.
             \item Reuse temporary index-vector storage during matrix elimination
             and nullspace back-substitution.
             \item Avoided redundant modular exponentiation in Tonelli-Shanks by

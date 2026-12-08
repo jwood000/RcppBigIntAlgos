@@ -6,8 +6,10 @@
 * Fixed scalar thread-count validation performing an out-of-range floating-to-integer conversion before rejecting infinite or excessively large inputs.
 * Fixed quadratic-sieve solution search skipping all attempts when the requested thread count exceeds the attempt budget, and skipping valid dependencies in rank-zero relation matrices. Empty relation sets now return safely.
 
-* Fixed parallel ECM continuing to schedule curves after finding a factor and allowing the final worker to exceed its stage boundary.
-* Fixed lost prime-factor multiplicities after perfect-power reduction in extended Pollard rho, which could produce incomplete factorizations in `primeFactorizeBig()` and missing divisors in `divisorsBig()`.
+* Fixed quadratic-sieve reconstruction returning noncomplementary or trivial factors when a relation shares a factor with the input. A proper divisor now determines its exact complementary factor.
+* Fixed divisor-count and encoded-output size overflow in `divisorsBig()`. Results beyond the representation limits now produce an error before unsafe allocation or arithmetic.
+* Fixed parallel ECM continuing to schedule curves after finding a factor, allowing the final worker to exceed its stage boundary, and overflowing worker-count calculations for oversized requests.
+* Fixed lost prime-factor multiplicities after perfect-power reduction in extended Pollard rho and recursive ECM-to-QS fallback, which could produce incomplete factorizations in `primeFactorizeBig()` and missing divisors in `divisorsBig()`.
 * Fixed a crash when `divisorsBig()` receives `-1`, either alone or in a vector. The divisors of `-1` are now correctly returned as `-1` and `1`.
 * Added bounds and metadata checks when reading raw `bigz` inputs, so malformed headers, signs, and truncated payloads produce errors before unsafe reads or allocations. Corrected decoding of vectors containing leading zero magnitude words.
 * Fixed scalar integer and logical `NA` inputs being factored as integers. `primeFactorizeBig()`, `quadraticSieve()`, and `divisorsBig()` now reject them with the existing missing-input error.
@@ -18,16 +20,17 @@
 
 ## Improvements
 
+* Test the residual after trial division for primality before attempting bounded Pollard rho.
 * Use modular exponentiation for large accumulated powers during quadratic-sieve reconstruction, retaining exact powers for small intermediates.
 * Removed a redundant large-integer remainder from each prime's MPQS sieve-root setup by reusing the computed roots.
 * Release the elimination matrix and column permutation before dependency reconstruction, and read smooth and partial intervals directly without copying their large integers.
 * Generate the ECM prime table with one bound-based, odd-only sieve, including the required lookahead prime and preserving stage exponents and curve scheduling. Removed the unused prime-count generator and its helpers.
 
-* Packed the sampled quadratic-sieve nullspace basis into fixed 64-bit masks for wordwise back-substitution and dependency selection. Platforms with 32-bit `unsigned long` now retain up to 64 sampleable basis rows.
+* Construct the full quadratic-sieve nullspace basis deterministically in packed 64-bit words, using additional words when nullity exceeds 64. Dependency selection can use every basis vector; search order is unchanged for nullities up to 64.
 * Combined pending partial-relation factors and intervals in one map, moved completed relation payloads into their final storage, and transferred unmatched map nodes directly between workers and the master.
 * Removed temporary numeric and integer vector copies during input conversion while retaining validation and input values.
 * Avoided shifting the exponent vector when skipping the sign column during quadratic-sieve square-root reconstruction.
-* Reduced quadratic-sieve dependency-search work by constructing only sampleable basis rows, reading sampling-mask bits directly, and computing sampling limits with native arithmetic. Sampled dependencies and search order are preserved.
+* Reduced quadratic-sieve dependency-search work by reading packed selection masks directly and computing sampling limits with native arithmetic.
 * Reuse temporary index-vector storage during matrix elimination and nullspace back-substitution.
 * Avoided redundant modular exponentiation in Tonelli–Shanks by reusing successive squares and an already-computed power.
 * Reduced MPQS sieve-root setup work by using 64-bit modular arithmetic after reducing the large polynomial coefficients.

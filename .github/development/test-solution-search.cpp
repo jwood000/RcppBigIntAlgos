@@ -35,15 +35,16 @@ cpp11::writable::list basis_case(cpp11::integers input, int rows, int cols) {
     const std::size_t rank = reduced.size() / stride;
     std::vector<std::size_t> free(permutation.begin() + rank, permutation.end());
     std::sort(free.begin(), free.end());
-    free.resize(std::min<std::size_t>(64, free.size()));
-    std::vector<BasisMask> packed(cols);
-    for (std::size_t i = 0; i < free.size(); ++i) packed[free[i]] = BasisMask{1} << i;
-    ProcessFreeMat(reduced, permutation, packed, rank, cols);
-    cpp11::writable::integers basis(free.size() * cols), outFree(free.size()), outCols(cols);
-    for (std::size_t i = 0; i < free.size(); ++i) {
-        outFree[i] = free[i];
-        for (int j = 0; j < cols; ++j) basis[i * cols + j] = (packed[j] >> i) & 1;
+    const auto count = free.size(), words = (count + 63) / 64;
+    std::vector<BasisMask> packed(cols * words);
+    InitializeFreeMat(free, packed, words);
+    ProcessFreeMat(reduced, permutation, packed, rank, cols, words);
+    cpp11::writable::integers basis(count * cols), outFree(free.size()), outCols(cols);
+    for (std::size_t i = 0; i < count; ++i) {
+        for (int j = 0; j < cols; ++j)
+            basis[i * cols + j] = (packed[j * words + i / 64] >> (i % 64)) & 1;
     }
+    for (std::size_t i = 0; i < free.size(); ++i) outFree[i] = free[i];
     for (int j = 0; j < cols; ++j) outCols[j] = permutation[j];
     using namespace cpp11::literals;
     return {"rank"_nm = int(rank), "basis"_nm = basis,
@@ -64,10 +65,52 @@ bool high_mask_case() {
             std::vector<mpz_class>{34, 10, 32} : std::vector<mpz_class>{10, 32};
         std::vector<mpz_class> factors = {101, 103, 107, 109};
         std::vector<char> result = {1, 0};
+        const BasisMask selection = cancel ? high | 1 : high;
         GetSolution(masks, mat, bases, values, factors, n, masks.size(), 2,
-                    cancel ? high | 1 : high, 1, result);
+                    &selection, 1, 1, result);
         if (factors != std::vector<mpz_class>({101, 103, 7, 11}) ||
             result != std::vector<char>({1, 1})) return false;
+    }
+    return true;
+}
+
+[[cpp11::register]]
+bool multiword_mask_cases() {
+    const BasisMask high = BasisMask{1} << 63;
+    const std::vector<mpz_class> bases = {23}, values = {34, 10, 32};
+    for (std::size_t words : {2u, 3u}) {
+        // Selecting both endpoint bits cancels the first relation. Only the
+        // pair in the last word remains; including the first gives a trivial gcd.
+        std::vector<BasisMask> masks(3 * words), selection(words);
+        masks[0] = masks[words - 1] = high;
+        masks[2 * words - 1] = masks[3 * words - 1] = high;
+        selection.front() = selection.back() = high;
+        std::vector<mpz_class> factors = {101, 103, 107, 109};
+        std::vector<char> result = {1, 0};
+        GetSolution(masks, {0, 0, 0, 1, 0, 1}, bases, values,
+                    factors, mpz_class(77), 3, 2, selection.data(), words, 1, result);
+        if (factors != std::vector<mpz_class>({101, 103, 7, 11}) ||
+            result != std::vector<char>({1, 1})) return false;
+    }
+    return true;
+}
+
+[[cpp11::register]]
+bool proper_factor_cases() {
+    // Both gcd branches can share a factor when X and N are not coprime.
+    for (int x : {7, 70, 0}) {
+        const mpz_class n(77), base(x ? 7 : 77);
+        const std::vector<mpz_class> bases = {base}, values = {x};
+        std::vector<mpz_class> factors = {101, 103, 107, 109};
+        std::vector<char> result = {1, 1};
+        const BasisMask selection = 1;
+        if ((mpz_class(x) * x - base * base) % n != 0) return false;
+        GetSolution({1}, {0, 2}, bases, values, factors, n, 1, 2, &selection, 1, 1, result);
+        const std::vector<mpz_class> expected = x ?
+            std::vector<mpz_class>{101, 103, 7, 11} :
+            std::vector<mpz_class>{101, 103, 107, 109};
+        if (factors != expected || result != std::vector<char>({1, char(x != 0)}))
+            return false;
     }
     return true;
 }
@@ -144,7 +187,8 @@ bool power_case(std::string value, int exponent, std::string primeP,
     }
     values[0] = (values[0] * unity) % n;
     exactCalls = modularCalls = 0;
-    GetSolution(masks, mat, bases, values, factors, n, rows, 2, 1, 1, result);
+    const BasisMask selection = 1;
+    GetSolution(masks, mat, bases, values, factors, n, rows, 2, &selection, 1, 1, result);
     const mpz_class expected = exact_power(base, exponent) % n;
     if (lastPower % n != expected || exactCalls != (expectModular ? 0u : 1u) ||
         modularCalls != (expectModular ? 1u : 0u)) return false;

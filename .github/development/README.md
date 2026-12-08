@@ -10,9 +10,10 @@ Public behavior is covered by [tests/testthat](../../tests/testthat).
 | --- | --- |
 | MPQS roots | `A*Q(x) = (A*x+B)^2-N`; the polynomial prime exceeds the factor base, so `A` is invertible. Root membership replaces a GMP remainder. Existing segment-offset behavior is preserved. |
 | Relations | Pending factors and intervals share one map entry; unmatched worker nodes transfer without copying. The interval view borrows complete vectors, whose sizes match relation counts. |
-| Dependencies | Each relation stores 64 basis bits. Empty, rank-zero, and oversized-thread cases are handled. Reduction buffers are released before reconstruction. |
-| Reconstruction | Powers stay exact through exponent two; larger powers use modular arithmetic beyond four times the modulus bit length. Residues and returned factors agree with the exact oracle. The cutoff has synthetic support, not an end-to-end speed guarantee. |
-| ECM | One odd-only generator supplies primes through the stage-bound sentinel: 4,795 primes and 23,191 sieve bytes at the largest setting. Seed squaring occurs in GMP to avoid Windows' 32-bit `unsigned long` overflow. |
+| Dependencies | Deterministic unit free-coordinate assignments and back-substitution construct the full basis. Each relation stores `ceiling(nullity / 64)` packed words; selection masks span every basis vector. Randomness is confined to choosing combinations afterward. Empty, rank-zero, and worker boundaries remain covered. |
+| Reconstruction | Accept a proper divisor and derive its complement by exact division; the two gcds need not be complementary. Large powers use modular arithmetic beyond four times the modulus bit length. The cutoff has synthetic support, not an end-to-end speed guarantee. |
+| ECM | One odd-only generator supplies the required stage primes. Seed squaring uses GMP; scheduling bounds requests before arithmetic. Pending cofactors carry their nested perfect-power multiplicities into QS. |
+| Factorization and divisors | A prime residual bypasses bounded rho. Divisor counts and encoded sizes are checked against index, header, and output limits before unsafe arithmetic or allocation. |
 | Conversion | Public regressions preserve vector inputs and validation order and reject nonfinite/oversized scalar thread counts. Native conversion duplicates were retired. |
 
 Full relation-storage redesign and SIQS remain deferred. Their checkpoint

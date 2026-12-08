@@ -28,9 +28,9 @@ Continue only after successful build/install and confirm the printed package
 path. The archive includes working-tree edits. A version match alone does not
 identify a build.
 
-On December 7, 2026, a fresh installation of `2a5a0f1` plus working-tree edits
-passed **753 testthat expectations**, with no failures, errors, warnings, or skips.
-The last full `R CMD check --no-manual` reported **OK** before this cleanup.
+On December 7, 2026, a fresh archive of `1f9f132` plus the six pre-SIQS changes
+passed **801 testthat expectations**, with no failures, errors, warnings, or skips.
+The full `R CMD check --no-manual` reported **OK**.
 Environment: macOS arm64, Apple clang 17, R 4.6.1. Repository-index
 access messages occurred during check. This evidence does not replace the
 [hosted platform checks](../workflows/R-CMD-check.yml), especially Windows.
@@ -53,12 +53,18 @@ boundaries are verified by these checks; production indexing remains unchecked.
 
 | Runner | Crucial evidence |
 | --- | --- |
-| [test-arithmetic.R](test-arithmetic.R) | Maximal perfect powers, including exponent-table fallback; constrained-rho residual/multiplicity conservation; small and large Tonelli roots checked by modular squaring. |
-| [test-ecm.R](test-ecm.R) | Complete prime tables and stage exponents; bounded scheduling and early exits; scalar traversal and point arithmetic; high seeds with simulated 32-bit arithmetic; serial/threaded factor validity. |
+| [test-arithmetic.R](test-arithmetic.R) | Divisor encoding limits and wide byte totals; maximal perfect powers; constrained-rho conservation; nine nested ECM-to-QS handoffs with exact multiplicities; eight prime bypasses with zero factoring calls; Tonelli roots checked by modular squaring. |
+| [test-ecm.R](test-ecm.R) | Complete prime tables and stage exponents; 74 worker boundaries and 41 schedules, including zero/oversized requests; scalar traversal and point arithmetic; high seeds with simulated 32-bit arithmetic; serial/threaded factor validity. |
 | [test-mpqs-root-setup.R](test-mpqs-root-setup.R) | Independent GMP roots/remainders, all sieve-index fields, and log buffers across segments; preserves the known zero-residue offset quirk. |
 | [test-pending-partials.R](test-pending-partials.R) | One through four cofactor occurrences, mixed worker overlaps, transferred node identity, aligned vectors, and every collected relation's congruence. |
 | [test-polynomial-scheduling.R](test-polynomial-scheduling.R) | Completed/overshot targets, worker limits, unsafe estimates/durations, and time-budget boundaries without spawning large pools. |
-| [test-solution-search.R](test-solution-search.R) | Independent GF(2) rank/dependency checks, mask-width/permutation boundaries, interval views, empty/rank-zero matrices, worker caps, and actual power-cutoff residues/factors. |
+| [test-solution-search.R](test-solution-search.R) | Full deterministic basis identity and independent GF(2) checks through nullity 130; 180 searches, including useful columns beyond 64/128; cross-word cancellation; noncoprime/trivial gcd regressions; interval/worker boundaries and 56 power-cutoff cases. |
+
+The three changed runners passed. Public divisor regressions reject counts of
+`2^31`, `2^32`, and `2^64`, including signed-output doubling, before allocation.
+Signed and sorted divisor cases cover representable results, including exact
+serialization around magnitude-word boundaries. Native checks exercise element
+and total-size limits and an accepted total above 32 bits without large allocations.
 
 The divisor leak has a separate resource check; factorization output alone
 cannot detect retained GMP limbs. Run it in a fresh serial R process against
@@ -71,6 +77,7 @@ Rscript --vanilla .github/development/test-divisor-allocations.R "$check_root/li
 Its [allocator counter](test-divisor-allocations.cpp) delegates to the existing
 GMP callbacks and verifies zero outstanding blocks/bytes after each call batch,
 with results still alive. This covers normal returns, not arbitrary R long jumps.
+All 18 measurements passed with the divisor guards in place.
 
 ## Evidence retained after consolidation
 
