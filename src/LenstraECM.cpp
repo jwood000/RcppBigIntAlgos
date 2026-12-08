@@ -199,20 +199,28 @@ void SetThreadsIters(int sectionLength,
                      std::size_t &nThrdsThisIter,
                      std::size_t &chunk) {
 
-    if (sectionLength > static_cast<int>(maxThreads * maxIterPerThrd)) {
-        nThrdsThisIter = maxThreads;
+    if (sectionLength <= 0) {
+        nThrdsThisIter = 0;
+        chunk = 0;
+        return;
+    }
+
+    const std::size_t available = sectionLength;
+    // Native callers may request zero; every nonempty section needs a worker.
+    maxThreads = std::max(std::size_t{1}, std::min(maxThreads, available));
+    nThrdsThisIter = maxThreads;
+    chunk = available / maxThreads;
+
+    // Division preserves the strict thresholds without overflowing products.
+    if ((available - 1) / maxIterPerThrd >= maxThreads) {
         chunk = maxIterPerThrd;
-    } else if (sectionLength >
-               static_cast<int>(maxThreads * maxThreads * minIterPerThrd)) {
-        nThrdsThisIter = maxThreads;
-        chunk = (sectionLength + nThrdsThisIter - 1) / nThrdsThisIter;
+    } else if ((available - 1) / minIterPerThrd / maxThreads >= maxThreads) {
+        chunk = available / maxThreads + (available % maxThreads != 0);
     } else {
         for (std::size_t thrd = 1; thrd <= maxThreads; ++thrd) {
-            const std::size_t test = minIterPerThrd * thrd;
-
-            if ((sectionLength / test) < thrd) {
+            if (available / minIterPerThrd / thrd < thrd) {
                 nThrdsThisIter = thrd;
-                chunk = (sectionLength + thrd - 1) / thrd;
+                chunk = available / thrd + (available % thrd != 0);
                 break;
             }
         }
@@ -245,8 +253,8 @@ bool LenstraECM(const mpz_class &n, std::size_t maxLoopIter,
         int sectionLength = B2 - B1;
         numCurves = B1;
 
-        std::size_t nThrdsThisIter = nThreads;
-        std::size_t chunk = sectionLength / nThreads;
+        std::size_t nThrdsThisIter = 0;
+        std::size_t chunk = 0;
         SetThreadsIters(sectionLength, nThreads, nThrdsThisIter, chunk);
 
         while (sectionLength > 0 && nThrdsThisIter > 1) {
