@@ -89,6 +89,43 @@ void check_ecm_tables(cpp11::integers bounds) {
 }
 
 [[cpp11::register]]
+int check_ecm_worker_limits() {
+    const std::size_t largest = std::numeric_limits<std::size_t>::max();
+    const std::size_t intMax = std::numeric_limits<int>::max();
+    struct Expected { int available; std::size_t workers, chunk; };
+    const Expected cases[] = {{-1, 0, 0}, {0, 0, 0}, {1, 1, 1}, {5, 1, 5},
+        {9, 1, 9}, {10, 2, 5}, {39, 2, 20}, {40, 3, 14}, {140, 4, 35},
+        {141, 4, 36}, {28657, 54, 531}, {75025, 87, 863}};
+    int checked = 0;
+    for (const auto& expected : cases) {
+        // Only calculate schedules for huge requests; never launch these pools.
+        for (std::size_t requested : {std::size_t{65536}, intMax,
+                largest / 2 + 1, largest - 1, largest}) {
+            std::size_t workers = largest, chunk = largest;
+            SetThreadsIters(expected.available, requested, workers, chunk);
+            if (workers != expected.workers || chunk != expected.chunk)
+                cpp11::stop("Oversized ECM worker request changed the schedule");
+            ++checked;
+        }
+        std::size_t workers = largest, chunk = largest;
+        SetThreadsIters(expected.available, 0, workers, chunk);
+        if (workers != (expected.available > 0 ? 1u : 0u) ||
+            chunk != static_cast<std::size_t>(std::max(0, std::min(expected.available, 70))))
+            cpp11::stop("Native zero-worker request was not normalized");
+        ++checked;
+    }
+    // Cover the full signed section range without narrowing a worker product.
+    for (std::size_t requested : {intMax, largest}) {
+        std::size_t workers = 0, chunk = 0;
+        SetThreadsIters(std::numeric_limits<int>::max(), requested, workers, chunk);
+        if (workers != 14655 || chunk != 146536)
+            cpp11::stop("Large section schedule overflowed");
+        ++checked;
+    }
+    return checked;
+}
+
+[[cpp11::register]]
 cpp11::writable::list check_ecm_schedule(int stages, int workers,
     cpp11::integers seeds, cpp11::integers divisors) {
     scheduled::calls.clear(); scheduled::successes.clear();
@@ -155,7 +192,7 @@ bool check_ecm_factor(std::string input, int workers) {
 }
 '
     code <- paste(c('#include <cpp11.hpp>', '#include <cstdint>', '#include <functional>',
-        '#include <mutex>', source, support,
+        '#include <mutex>', '#include <limits>', source, support,
         gsub('InnerLoop', 'CaptureInnerLoop', source[seq.int(scheduleStart, length(source))], fixed = TRUE), '}',
         curveCapture, gsub('ecm_double(', 'SymbolicDouble(',
             gsub('ecm_add(', 'SymbolicAdd(', source[seq.int(multiplyStart, innerStart - 1L)],
@@ -172,6 +209,7 @@ bool check_ecm_factor(std::string input, int workers) {
     bounds <- c(8L, 13L, 21L, 34L, 55L, 89L, 144L, 233L, 377L, 610L,
                 987L, 1597L, 2584L, 4181L, 6765L, 10946L, 17711L, 28657L, 46368L, 75025L)
     native$check_ecm_tables(bounds) # All 0..19 stages, including prime-valued bounds.
+    workerLimits <- native$check_ecm_worker_limits()
     schedules <- 0L
     checkSchedule <- function(stages, workers, seeds = integer(), divisors = integer(),
                               factor = NULL, end = bounds[stages + 1L]) {
@@ -183,7 +221,7 @@ bool check_ecm_factor(std::string input, int workers) {
             stopifnot(answer$begin[1L] == 8L, max(answer$end) == end,
                 all(answer$begin < answer$end),
                 identical(head(answer$end, -1L), tail(answer$begin, -1L)),
-                all(answer$workers >= 0L & answer$workers < workers),
+                all(answer$workers >= 0L & answer$workers < max(1L, workers)),
                 all(answer$end <= bounds[findInterval(answer$begin, bounds) + 1L]))
         }
         schedules <<- schedules + 1L
@@ -198,6 +236,9 @@ bool check_ecm_factor(std::string input, int workers) {
     checkSchedule(11L, 8L, c(1003L, 1213L, 1493L), c(3L, 5L, 11L), 11L, 1547L)
     checkSchedule(19L, 8L, 46384L, 3L, 3L, 46928L)
     checkSchedule(9L, 2L, 580L, 11L, 11L, 610L) # Clipped final batch.
+    # These finite stages cap huge requests to at most four actual workers.
+    for (workers in c(0L, 65536L, .Machine$integer.max))
+        for (stages in c(0L, 1L, 4L, 8L)) checkSchedule(stages, workers)
 
     # Capture actual production setup with native and forced-32-bit seeds.
     # GMP arithmetic supplies the oracle. This is not a Windows ABI build.
@@ -234,9 +275,9 @@ bool check_ecm_factor(std::string input, int workers) {
     inputs <- c("1022117", "1000036000099", "1000000000100000000002379", "1000003")
     for (input in inputs) for (workers in c(1L, 2L, 8L))
         stopifnot(identical(native$check_ecm_factor(input, workers), input != "1000003"))
-    cat(sprintf(paste0("Passed 20 prime tables, 190 stage exponents, %d schedules, ",
+    cat(sprintf(paste0("Passed 20 prime tables, 190 stage exponents, %d worker limits, %d schedules, ",
                        "%d native/simulated32 seeds, %d scalar traversals, 8 additions, and 12 factorizations.\n"),
-                schedules, 2L * length(seeds), length(scalars)))
+                workerLimits, schedules, 2L * length(seeds), length(scalars)))
 }
 args <- commandArgs(trailingOnly = TRUE)
 stopifnot(length(args) <= 1L)

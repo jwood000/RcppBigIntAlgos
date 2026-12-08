@@ -35,8 +35,8 @@ main <- function(root) {
     native <- new.env(parent = globalenv())
     cpp11::cpp_source(code = code, env = native, cxx_std = "CXX17")
 
-    # Independent byte elimination supplies rank; A*basis=0 and distinct unit
-    # free coordinates establish that the retained dependency vectors are valid.
+    # Independent byte elimination supplies rank; A*basis=0 and unit free
+    # coordinates establish a complete basis across packed-word boundaries.
     rank2 <- function(a) {
         rank <- 0L
         for (column in seq_len(ncol(a))) {
@@ -56,25 +56,29 @@ main <- function(root) {
     matrices <- list(small, cbind(0L, small, 0L), rbind(small, small),
                      diag(5L), matrix(0L, 3L, 5L))
     set.seed(7281)
-    for (nullity in c(1L, 59L, 60L, 61L, 63L, 64L, 65L, 129L)) {
+    for (nullity in c(1L, 59L, 60L, 61L, 63L, 64L, 65L, 127L, 128L, 129L, 130L)) {
         a <- cbind(diag(4L), matrix(sample(0:1, 4L * nullity, TRUE), 4L))
         a <- a[, sample.int(ncol(a)), drop = FALSE]
         matrices[[length(matrices) + 1L]] <- rbind(a, a[1L, ])
     }
     for (a in matrices) {
         out <- native$basis_case(as.integer(t(a)), nrow(a), ncol(a))
-        rank <- rank2(a); count <- min(64L, ncol(a) - rank)
-        basis <- matrix(out$basis, count, ncol(a), byrow = TRUE)
-        stopifnot(out$rank == rank, length(out$free) == count,
+        rank <- rank2(a); nullity <- ncol(a) - rank
+        basis <- matrix(out$basis, nullity, ncol(a), byrow = TRUE)
+        stopifnot(out$rank == rank, length(out$free) == nullity,
             identical(sort(out$permutation), seq_len(ncol(a)) - 1L),
             all((a %*% t(basis)) %% 2L == 0L))
-        if (count) stopifnot(all(basis[, out$free + 1L, drop = FALSE] == diag(count)))
+        if (nullity)
+            stopifnot(all(basis[, out$free + 1L, drop = FALSE] == diag(nullity)))
     }
     stopifnot(native$high_mask_case()) # Highest mask bit and XOR cancellation.
+    stopifnot(native$multiword_mask_cases()) # High words and cross-word cancellation.
+    stopifnot(native$proper_factor_cases()) # Noncoprime relations and zero gcd residues.
 
     # All relations independently satisfy x^2 = product(base^exponent) mod 77.
     searches <- 0L
-    check <- function(a, values, expected = c("7", "11"), workers = c(0L, 1L, 8L)) {
+    check <- function(a, values, expected = c("7", "11"), workers = c(0L, 1L, 8L),
+                      splits = 0:length(values)) {
         stopifnot(nrow(a) == length(values))
         for (i in seq_len(nrow(a))) {
             rhs <- gmp::as.bigz(1)
@@ -82,7 +86,7 @@ main <- function(root) {
             if (ncol(a) > 1L) rhs <- rhs * gmp::as.bigz(23)^a[i, 2L]
             stopifnot(gmp::as.bigz(values[i])^2L %% 77L == rhs %% 77L)
         }
-        for (split in 0:length(values)) for (threads in workers) for (view in c(FALSE, TRUE)) {
+        for (split in splits) for (threads in workers) for (view in c(FALSE, TRUE)) {
             stopifnot(identical(native$search_case(as.integer(t(a)), nrow(a), ncol(a),
                 as.character(values), split, threads, view), expected))
             searches <<- searches + 1L
@@ -97,6 +101,16 @@ main <- function(root) {
     check(matrix(integer(), 1L, 0L), 34)
     check(matrix(2L, 1L, 1L), 34) # Even sign exponent, no factor-base entries.
     check(rbind(pair, c(0L, 0L)), c(10, 32, 1), workers = c(1L, 2L, 3L))
+    # Only the last free column yields a factor: it used to be discarded.
+    # Rank-one fixtures also force a pivot-column permutation.
+    for (rows in c(65L, 66L, 128L, 129L, 130L)) {
+        a <- matrix(0L, rows, 2L); values <- rep(1L, rows)
+        if (rows %in% c(66L, 130L)) {
+            a[c(12L, 31L), 2L] <- 1L; values[c(12L, 31L)] <- 10L
+        }
+        values[rows] <- 34L
+        check(a, values, workers = c(1L, 8L), splits = c(0L, rows %/% 2L, rows))
+    }
     values <- c("10", "32", "123456789", "987654321")
     for (split in 0:length(values)) {
         stopifnot(native$view_case(values, split))
@@ -137,7 +151,7 @@ main <- function(root) {
             powers <- powers + 1L
         }
     }
-    cat(sprintf("Passed %d matrix/basis cases, %d searches, view/schedule checks, and %d power cases.\n",
+    cat(sprintf("Passed %d matrix/dependency cases, %d searches, proper-factor/view/schedule checks, and %d power cases.\n",
                 length(matrices), searches, powers))
 }
 args <- commandArgs(trailingOnly = TRUE)

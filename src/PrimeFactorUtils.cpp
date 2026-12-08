@@ -227,92 +227,101 @@ void QuadraticSieveRecurse(mpz_class &n, std::vector<mpz_class> &factors,
     }
 }
 
-void LenstraRecurse(mpz_class &n, std::vector<mpz_class> &factors,
-                    std::vector<mpz_class> &results,
-                    std::vector<mpz_class> &notFactored,
-                    std::vector<std::size_t> &myLens,
-                    const std::vector<unsigned long int> &primes,
-                    std::size_t nThreads, bool bShowStats,
-                    std::size_t powMaster, std::size_t totalCurves,
-                    typeTimePoint checkPoint0) {
+namespace {
+    struct PendingFactor {
+        mpz_class value;
+        std::size_t multiplier;
+    };
 
-    if (mpz_sizeinbase(n.get_mpz_t(), 10) < 24) {
-        PollardRhoWithConstraint(n, 1, factors, myLens,
-                                 std::numeric_limits<std::size_t>::max(),
-                                 powMaster);
-    } else {
-        std::size_t numCurves = 0;
-        const std::size_t nDig = mpz_sizeinbase(n.get_mpz_t(), 10);
-        const auto myKey = CurveLookup.upper_bound(nDig);
-        const std::size_t maxLoopIter = myKey->second;
-        const bool factor_found = LenstraECM(n, maxLoopIter, primes,
-                                             results, numCurves, nThreads);
+    void LenstraRecurse(mpz_class &n, std::vector<mpz_class> &factors,
+                        std::vector<mpz_class> &results,
+                        std::vector<PendingFactor> &notFactored,
+                        std::vector<std::size_t> &myLens,
+                        const std::vector<unsigned long int> &primes,
+                        std::size_t nThreads, bool bShowStats,
+                        std::size_t powMaster, std::size_t totalCurves,
+                        typeTimePoint checkPoint0) {
 
-        if (bShowStats) {
-            totalCurves += numCurves;
-            TwoColumnStats(
-                std::chrono::steady_clock::now() - checkPoint0,
-                totalCurves, 0, false
-            );
-        }
+        if (mpz_sizeinbase(n.get_mpz_t(), 10) < 24) {
+            PollardRhoWithConstraint(n, 1, factors, myLens,
+                                     std::numeric_limits<std::size_t>::max(),
+                                     powMaster);
+        } else {
+            std::size_t numCurves = 0;
+            const std::size_t nDig = mpz_sizeinbase(n.get_mpz_t(), 10);
+            const auto myKey = CurveLookup.upper_bound(nDig);
+            const std::size_t maxLoopIter = myKey->second;
+            const bool factor_found = LenstraECM(n, maxLoopIter, primes,
+                                                 results, numCurves, nThreads);
 
-        if (factor_found) {
-            for (std::size_t i = 0; i < 2; ++i) {
-                const std::size_t myPow = (
-                    (mpz_perfect_power_p(results[i].get_mpz_t())) ?
-                                               GetPower(results[i]) : 1
-                ) * powMaster;
+            if (bShowStats) {
+                totalCurves += numCurves;
+                TwoColumnStats(
+                    std::chrono::steady_clock::now() - checkPoint0,
+                    totalCurves, 0, false
+                );
+            }
 
-                if (mpz_probab_prime_p(results[i].get_mpz_t(), MR_REPS) == 0) {
-                    std::vector<mpz_class> recurseTemp(2);
-                    LenstraRecurse(
-                        results[i], factors, recurseTemp, notFactored,
-                        myLens, primes, nThreads, bShowStats, myPow,
-                        totalCurves, checkPoint0
-                    );
-                } else {
-                    n /= results[i];
-                    factors.push_back(results[i]);
-                    myLens.push_back(myPow);
+            if (factor_found) {
+                for (std::size_t i = 0; i < 2; ++i) {
+                    const std::size_t myPow = (
+                        (mpz_perfect_power_p(results[i].get_mpz_t())) ?
+                                                   GetPower(results[i]) : 1
+                    ) * powMaster;
 
-                    while (mpz_divisible_p(
-                            n.get_mpz_t(), results[i].get_mpz_t()
-                           )) {
+                    if (mpz_probab_prime_p(results[i].get_mpz_t(), MR_REPS) == 0) {
+                        std::vector<mpz_class> recurseTemp(2);
+                        LenstraRecurse(
+                            results[i], factors, recurseTemp, notFactored,
+                            myLens, primes, nThreads, bShowStats, myPow,
+                            totalCurves, checkPoint0
+                        );
+                    } else {
                         n /= results[i];
+                        factors.push_back(results[i]);
+                        myLens.push_back(myPow);
+
+                        while (mpz_divisible_p(
+                                n.get_mpz_t(), results[i].get_mpz_t()
+                               )) {
+                            n /= results[i];
+                        }
                     }
                 }
+            } else {
+                // Perfect-power extraction may have changed the multiplier at
+                // several recursion levels before this cofactor reaches QS.
+                notFactored.push_back({n, powMaster});
             }
-        } else {
-            notFactored.push_back(n);
         }
     }
-}
 
-void FactorECM(mpz_class &n, std::vector<mpz_class> &factors,
-               std::vector<mpz_class> &notFactored,
-               std::vector<std::size_t> &myLens,
-               std::size_t nThreads, bool bShowStats,
-               std::size_t powMaster) {
+    void FactorECM(mpz_class &n, std::vector<mpz_class> &factors,
+                   std::vector<PendingFactor> &notFactored,
+                   std::vector<std::size_t> &myLens,
+                   std::size_t nThreads, bool bShowStats,
+                   std::size_t powMaster) {
 
-    const auto t0 = std::chrono::steady_clock::now();
-    const std::size_t nDig = mpz_sizeinbase(n.get_mpz_t(), 10);
+        const auto t0 = std::chrono::steady_clock::now();
+        const std::size_t nDig = mpz_sizeinbase(n.get_mpz_t(), 10);
 
-    const auto myKey = CurveLookup.upper_bound(nDig);
-    const std::size_t maxLoopIter = myKey->second;
-    const std::vector<unsigned long int> primes = GenerateECMPrimes(maxLoopIter);
+        const auto myKey = CurveLookup.upper_bound(nDig);
+        const std::size_t maxLoopIter = myKey->second;
+        const std::vector<unsigned long int> primes = GenerateECMPrimes(maxLoopIter);
 
-    std::size_t numCurves = 0;
-    std::vector<mpz_class> results(2);
+        std::size_t numCurves = 0;
+        std::vector<mpz_class> results(2);
 
-    if (bShowStats) {
-        Rprintf("|  Lenstra ECM Time  |  Number of Curves  |\n"
-                "|--------------------|--------------------|\n");
-        TwoColumnStats(std::chrono::steady_clock::now() - t0, 0, 0, false);
+        if (bShowStats) {
+            Rprintf("|  Lenstra ECM Time  |  Number of Curves  |\n"
+                    "|--------------------|--------------------|\n");
+            TwoColumnStats(std::chrono::steady_clock::now() - t0, 0, 0, false);
+        }
+
+        LenstraRecurse(n, factors, results, notFactored, myLens, primes,
+                       nThreads, bShowStats, powMaster, numCurves, t0);
     }
-
-    LenstraRecurse(n, factors, results, notFactored, myLens, primes,
-                   nThreads, bShowStats, powMaster, numCurves, t0);
-}
+} // namespace
 
 void QuadSieveHelper(mpz_class &nMpz, std::vector<mpz_class> &factors,
                      std::vector<std::size_t> &lengths, std::size_t nThreads,
@@ -329,7 +338,16 @@ void QuadSieveHelper(mpz_class &nMpz, std::vector<mpz_class> &factors,
         Rprintf("%s\n", res.c_str());
     }
 
-    if (nMpz > 1) {
+    if (nMpz > 1 && mpz_probab_prime_p(nMpz.get_mpz_t(), MR_REPS) != 0) {
+        // Trial division can leave a prime; avoid spending the rho budget on it.
+        factors.push_back(nMpz);
+        lengths.push_back(1);
+        nMpz = 1;
+
+        if (bShowStats) {
+            Rprintf("\n\n");
+        }
+    } else if (nMpz > 1) {
         // We now test for larger primes using pollard's rho
         // algorithm, but constrain it to a limited number of checks
         PollardRhoWithConstraint(nMpz, 1, factors, lengths,
@@ -383,7 +401,7 @@ void QuadSieveHelper(mpz_class &nMpz, std::vector<mpz_class> &factors,
                         nThreads, bShowStats, myPow
                     );
                 } else {
-                    std::vector<mpz_class> notFactored;
+                    std::vector<PendingFactor> notFactored;
                     FactorECM(nMpz, factors, notFactored,
                               lengths, nThreads, bShowStats, myPow);
 
@@ -391,10 +409,12 @@ void QuadSieveHelper(mpz_class &nMpz, std::vector<mpz_class> &factors,
                         Rprintf("\n\n");
                     }
 
-                    for (auto n: notFactored) {
+                    for (auto &pending: notFactored) {
                         std::vector<mpz_class> results(2);
-                        QuadraticSieveRecurse(n, factors, results, lengths,
-                                              nThreads, bShowStats, myPow);
+                        QuadraticSieveRecurse(
+                            pending.value, factors, results, lengths,
+                            nThreads, bShowStats, pending.multiplier
+                        );
                     }
                 }
             }

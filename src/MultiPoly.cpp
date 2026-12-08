@@ -1,4 +1,5 @@
 #include "MultPoly.h"
+#include <algorithm>
 #include <utility>
 
 namespace MPQS {
@@ -125,13 +126,29 @@ namespace MPQS {
         for (int chunk = 0; chunk < TwiceLenB; chunk += vecMaxSize) {
             std::vector<int> largeLogs;
 
-            for (int i = 0; i < vecMaxSize; ++i)
-                if (myLogs[i] > theCut)
-                    largeLogs.push_back(i + chunk);
+            // Most blocks contain no candidates. The maximum reduction can
+            // vectorize; only promising blocks need the ordered scalar scan.
+            for (int first = 0; first < vecMaxSize;) {
+                const int last = first + std::min(128, vecMaxSize - first);
+                logType maximum = 0;
+
+                for (int i = first; i < last; ++i) {
+                    maximum = std::max(maximum, myLogs[i]);
+                }
+
+                if (maximum > theCut) {
+                    for (int i = first; i < last; ++i) {
+                        if (myLogs[i] > theCut) largeLogs.push_back(i + chunk);
+                    }
+                }
+
+                first = last;
+            }
 
             for (const auto lrgLog: largeLogs) {
                 std::vector<int> primeIndexVec = {mpzFacSize, mpzFacSize};
                 const int myIntVal = LowBound + lrgLog;
+
                 IntVal = (VarA * myIntVal) * myIntVal +
                     (VarB * myIntVal) * 2 + VarC;
 
@@ -169,6 +186,7 @@ namespace MPQS {
                     const uint64_t myKey = static_cast<uint64_t>(
                         IntVal.get_d()
                     );
+
                     auto pFacIt = pendingPartials.find(myKey);
 
                     if (pFacIt != pendingPartials.end()) {

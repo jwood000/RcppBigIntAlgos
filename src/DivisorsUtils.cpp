@@ -14,6 +14,35 @@
 #include "cpp11/raws.hpp"
 #include "DivisorsUtils.h"
 #include "PrimeFactorUtils.h"
+#include <algorithm>
+#include <cstdint>
+#include <limits>
+
+namespace {
+    void CheckDivisorElementSize(std::size_t bits) {
+        const std::size_t words = bits / numb + (bits % numb != 0);
+        // rawExport returns an int byte count, including the two-word header.
+        if (words > std::size_t(std::numeric_limits<int>::max()) / intSize - 2) {
+            cpp11::stop("The divisor result is too large to represent");
+        }
+    }
+
+    std::size_t CheckedDivisorOutputSize(std::uint64_t payload, std::size_t copies) {
+        // The final element count (including negative counterparts) and each
+        // element's bytes are capped at INT_MAX. With R's 32-bit ints, the total
+        // including the header is below 2^62, so this arithmetic cannot overflow.
+        const std::uint64_t total = intSize + copies * payload;
+        const std::size_t maxBytes = std::min(
+            std::size_t(R_XLEN_T_MAX), std::numeric_limits<std::size_t>::max()
+        );
+
+        if (total > maxBytes) {
+            cpp11::stop("The divisor result is too large to represent");
+        }
+
+        return static_cast<std::size_t>(total);
+    }
+} // namespace
 
 std::vector<int> myMergeSort(const std::vector<mpz_class> &arr,
                              const std::vector<int> &indPass,
@@ -161,6 +190,10 @@ SEXP FactorNum(mpz_class &val, std::size_t nThreads,
             isNegative = true;
         }
 
+        // abs(val) is the largest divisor and is itself part of the output.
+        // Validate it before factorization changes val; every divisor then fits.
+        CheckDivisorElementSize(mpz_sizeinbase(val.get_mpz_t(), 2));
+
         if (mpz_sizeinbase(val.get_mpz_t(), 10) > 23) {
             QuadSieveHelper(val, primeFacs, lengths, nThreads,
                             bShowStats, bSkipPR, bSkipECM);
@@ -169,13 +202,23 @@ SEXP FactorNum(mpz_class &val, std::size_t nThreads,
         }
 
         CppConvert::QuickSort(primeFacs, 0, lengths.size() - 1, lengths);
-        std::vector<int> myIndex(lengths[0] + 1);
         std::size_t numFacs = 1;
+        const std::size_t copies = isNegative ? 2 : 1;
+        // Both the bigz element-count header and the merge indices are ints.
+        const std::size_t maxFacs = std::min(
+            std::size_t(std::numeric_limits<int>::max()) / copies,
+            std::vector<mpz_class>().max_size()
+        );
 
-        for (std::size_t i = 0; i < lengths.size(); ++i) {
-            numFacs *= (lengths[i] + 1);
+        for (const auto exponent : lengths) {
+            if (exponent >= maxFacs || numFacs > maxFacs / (exponent + 1)) {
+                cpp11::stop("The divisor result is too large to represent");
+            }
+
+            numFacs *= (exponent + 1);
         }
 
+        std::vector<int> myIndex(lengths[0] + 1);
         std::vector<mpz_class> myMPZ(numFacs);
         mpz_class myPow;
         myMPZ[0] = 1;
@@ -202,16 +245,19 @@ SEXP FactorNum(mpz_class &val, std::size_t nThreads,
             );
         }
 
-        std::size_t size = intSize;
+        std::uint64_t payload = 0;
         std::vector<std::size_t> mySizes(numFacs);
 
         // adding each bigint's needed size
         for (std::size_t i = 0; i < numFacs; ++i) {
-            const std::size_t tempSize = intSize *
-                (2 + (mpz_sizeinbase(myMPZ[i].get_mpz_t(), 2) + numb - 1) / numb);
-            size += tempSize;
+            const std::size_t bits = mpz_sizeinbase(myMPZ[i].get_mpz_t(), 2);
+            const std::size_t words = bits / numb + (bits % numb != 0);
+
+            const std::size_t tempSize = intSize * (2 + words);
+            payload += tempSize;
             mySizes[i] = tempSize;
         }
+        const std::size_t size = CheckedDivisorOutputSize(payload, copies);
 
         if (!isNegative) {
             cpp11::writable::raws ansPos(size);
@@ -232,9 +278,6 @@ SEXP FactorNum(mpz_class &val, std::size_t nThreads,
             Rf_setAttrib(ansPos, R_ClassSymbol, Rf_mkString("bigz"));
             return(ansPos);
         } else {
-            // double size as every element will have a negative counterpart
-            size *= 2;
-            size -= intSize; // Remove superfluous initializing size
             cpp11::writable::raws ansNeg(size);
             char* rNeg = (char*) (RAW(ansNeg));
 

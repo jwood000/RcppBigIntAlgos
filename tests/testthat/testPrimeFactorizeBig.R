@@ -26,6 +26,23 @@ test_that("primeFactorizeBig generates correct numbers", {
     )
 })
 
+test_that("primeFactorizeBig handles prime residuals and powers with either strategy", {
+    prime <- as.bigz(2)^127L - 1L
+    cases <- list(list(prime, prime),
+                  list(72L * prime, c(as.bigz(c(2, 2, 2, 3, 3)), prime)),
+                  list(-72L * prime, c(as.bigz(c(-1, 2, 2, 2, 3, 3)), prime)),
+                  list(prime^2L, rep(prime, 2L)))
+
+    for (skipRho in c(FALSE, TRUE)) for (skipECM in c(FALSE, TRUE)) {
+        for (case in cases) {
+            factors <- primeFactorizeBig(case[[1L]], skipPolRho = skipRho,
+                                         skipECM = skipECM)
+            expect_identical(factors, case[[2L]])
+            expect_identical(prod(factors), case[[1L]])
+        }
+    }
+})
+
 test_that("primeFactorizeBig preserves multiplicities in extended Pollard rho", {
     ## This base survives the initial rho budget and is large enough to
     ## trigger extended rho after perfect-power extraction.
