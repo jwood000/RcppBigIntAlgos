@@ -86,6 +86,16 @@ test_that("divisorsBig preserves exact signed prime-power divisors", {
     expect_equal(divisorsBig(-value), c(-rev(powers), powers))
 })
 
+test_that("divisorsBig preserves serialization across magnitude-word boundaries", {
+    powers <- gmp::as.bigz(2L)^(0:65)
+    for (exponent in c(31L, 32L, 33L, 63L, 64L, 65L)) {
+        positive <- powers[seq_len(exponent + 1L)]
+        value <- positive[length(positive)]
+        expect_identical(divisorsBig(value), positive)
+        expect_identical(divisorsBig(-value), c(-rev(positive), positive))
+    }
+})
+
 test_that("divisorsBig preserves sorted multi-prime divisors and exact names", {
     # Three prime factors exercise the power temporary and merging. The
     # later primes create 35 (odd) and 4 (even) sorted sections, respectively.
@@ -163,4 +173,17 @@ test_that("divisorsBig produces appropriate error messages", {
                  "nThreads must be of type numeric or integer")
     expect_error(divisorsBig(1234567, nThreads = 3.5),
                  "nThreads must be a whole number")
+})
+
+test_that("divisorsBig rejects unrepresentable divisor counts before allocation", {
+    # Each distinct prime doubles the count. Cover the signed int header and
+    # counts that previously wrapped on 32-bit and 64-bit size_t platforms.
+    primes <- gmp::as.bigz(c(2L, seq.int(3L, 311L, 2L)))
+    primes <- primes[gmp::isprime(primes) > 0L]
+    for (count in c(31L, 32L, 64L)) {
+        expect_error(divisorsBig(prod(primes[seq_len(count)])),
+                     "divisor result is too large to represent")
+    }
+    expect_error(divisorsBig(-prod(primes[seq_len(30L)])),
+                 "divisor result is too large to represent")
 })
