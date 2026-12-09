@@ -42,7 +42,7 @@ character, or valid \code{bigz} inputs return an unnamed empty vector of class
 }
 \references{
 \itemize{
-\item{\href{http://library.msri.org/books/Book44/files/03carl.pdf}{Pomerance, C. (2008). Smooth numbers and the quadratic sieve. In Algorithmic
+\item{\href{https://library.slmath.org/books/Book44/files/03carl.pdf}{Pomerance, C. (2008). Smooth numbers and the quadratic sieve. In Algorithmic
        Number Theory Lattices, Number Fields, Curves and Cryptography (pp. 69-81).
        Cambridge: Cambridge University Press.}}
 \item{\href{http://www.ams.org/journals/mcom/1987-48-177/S0025-5718-1987-0866119-8/S0025-5718-1987-0866119-8.pdf}{Silverman, R. D. (1987). The Multiple Polynomial Quadratic Sieve.

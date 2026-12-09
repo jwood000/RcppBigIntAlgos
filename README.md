@@ -485,11 +485,11 @@ head(testBaseSort)
 
   * Credit to [primo](<https://codegolf.stackexchange.com/users/4098/primo>) (Mike Tryczak) and his excellent answer to [Fastest semiprime factorization](<https://codegolf.stackexchange.com/a/9088/52987>).
 
-  * [Factoring large numbers with quadratic sieve](<https://blogs.msdn.microsoft.com/devdev/2006/06/19/factoring-large-numbers-with-quadratic-sieve/>) on MSDN Archive.
+  * [Factoring large numbers with quadratic sieve](<https://learn.microsoft.com/archive/blogs/devdev/factoring-large-numbers-with-quadratic-sieve>) on MSDN Archive.
 
   * A really nice concise example is given here: [Factorization of *n = 87463* with the Quadratic Sieve](<https://www.math.colostate.edu/~hulpke/lectures/m400c/quadsievex.pdf>)
 
-  * [Smooth numbers and the quadratic sieve](<http://library.msri.org/books/Book44/files/03carl.pdf>) by Carl Pomerance
+  * [Smooth numbers and the quadratic sieve](<https://library.slmath.org/books/Book44/files/03carl.pdf>) by Carl Pomerance
 
   * [Implementing the Elliptic Curve Method of Factoring in Reconfigurable Hardware](<https://www.iacr.org/archive/ches2006/10/10.pdf>) by Gaj K. et al.
 
