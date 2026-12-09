@@ -61,20 +61,19 @@ system.time(print(factorize(semiPrime120bits)))
 #> Big Integer ('bigz') object of length 2:
 #> [1] 638300143449131711  1021796573707617139
 #>    user  system elapsed 
-#> 100.788   0.291 101.112 
+#>  77.377   0.138  77.538
 
 system.time(print(factorize(semiPrime130bits)))
 #> Big Integer ('bigz') object of length 2:
 #> [1] 14334377958732970351 29368224335577838231
-#>      user   system  elapsed 
-#>  1253.060    2.612 1256.065 
- 
+#>    user  system elapsed 
+#> 985.194   1.775 987.444
+
 system.time(print(factorize(semiPrime140bits)))
 #> Big Integer ('bigz') object of length 2:
 #> [1] 143600566714698156857  1131320166687668315849
 #>     user   system  elapsed 
-#> 1673.666    3.154 1676.838 
-
+#> 1299.124    2.180 1301.950
 
 ##**************quadraticSieve*********************
 ## quadraticSieve is much faster and scales better
@@ -82,29 +81,30 @@ system.time(print(quadraticSieve(semiPrime120bits)))
 #> Big Integer ('bigz') object of length 2:
 #> [1] 638300143449131711  1021796573707617139
 #>    user  system elapsed 
-#>   0.041   0.000   0.042
+#>   0.024   0.001   0.025
 
 system.time(print(quadraticSieve(semiPrime130bits)))
 #> Big Integer ('bigz') object of length 2:
 #> [1] 14334377958732970351 29368224335577838231
 #>    user  system elapsed 
-#>   0.051   0.001   0.052
+#>   0.033   0.000   0.033
 
 system.time(print(quadraticSieve(semiPrime140bits)))
 #> Big Integer ('bigz') object of length 2:
 #> [1] 143600566714698156857  1131320166687668315849
 #>    user  system elapsed 
-#>   0.077   0.001   0.078
+#>    0.05    0.00    0.05
 ```
+
 ### Using Multiple Threads
 
 As of version `0.3.0`, we can utilize multiple threads. Below, are a few examples:
 
-1.  The largest [Cunnaningham Most Wanted](<https://www.lehigh.edu/~bad0/msg06332.html>) number from the first edition released in 1983 in less than 14 seconds.
-2.  [RSA-79](<https://members.loria.fr/PZimmermann/records/rsa.html>) under 2 minutes.
-3.  A 300-bit (91-digits) semiprime in 1 hour.
-4.  [RSA-99](<https://members.loria.fr/PZimmermann/records/rsa.html>) under 5 hours.
-5.  [RSA-100](<https://en.wikipedia.org/wiki/RSA-100>) under 10 hours.
+1.  The largest [Cunnaningham Most Wanted](<https://www.lehigh.edu/~bad0/msg06332.html>) number from the first edition released in 1983 in less than 7 seconds.
+2.  [RSA-79](<https://members.loria.fr/PZimmermann/records/rsa.html>) under 1 minute.
+3.  A 300-bit (91-digits) semiprime in just over 30 minutes.
+4.  [RSA-99](<https://members.loria.fr/PZimmermann/records/rsa.html>) about 2.5 hours.
+5.  [RSA-100](<https://en.wikipedia.org/wiki/RSA-100>) just over 5 hours.
 
 Below are my machine specs and R version info:
 
@@ -114,13 +114,13 @@ Below are my machine specs and R version info:
 ## Memory; 24 GB
 
 sessionInfo()
-#> R version 4.3.1 (2023-06-16)
-#> Platform: aarch64-apple-darwin20 (64-bit)
-#> Running under: macOS Ventura 13.4.1
+#> R version 4.6.1 (2026-06-24)
+#> Platform: aarch64-apple-darwin23
+#> Running under: macOS Sequoia 15.7.4
 #> 
 #> Matrix products: default
-#> BLAS:   /Library/Frameworks/R.framework/Versions/4.3-arm64/Resources/lib/libRblas.0.dylib 
-#> LAPACK: /Library/Frameworks/R.framework/Versions/4.3-arm64/Resources/lib/libRlapack.dylib;  LAPACK version 3.11.0
+#> BLAS:   /Library/Frameworks/R.framework/Versions/4.6/Resources/lib/libRblas.0.dylib 
+#> LAPACK: /Library/Frameworks/R.framework/Versions/4.6/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1
 #> 
 #> locale:
 #> [1] en_US.UTF-8/en_US.UTF-8/en_US.UTF-8/C/en_US.UTF-8/en_US.UTF-8
@@ -132,37 +132,40 @@ sessionInfo()
 #> [1] stats     graphics  grDevices utils     datasets  methods   base     
 #> 
 #> other attached packages:
-#> [1] RcppBigIntAlgos_1.1.0    gmp_0.7-2
+#> [1] RcppBigIntAlgos_1.1.1 gmp_0.7-5.1          
 #> 
 #> loaded via a namespace (and not attached):
-#> [1] compiler_4.3.1
+#>  [1] digest_0.6.39     fastmap_1.2.0     xfun_0.60         glue_1.8.1       
+#>  [5] knitr_1.51        htmltools_0.5.9   rmarkdown_2.32    lifecycle_1.0.5  
+#>  [9] cli_3.6.6         reprex_2.1.1      withr_3.0.3       compiler_4.6.1   
+#> [13] rstudioapi_0.19.0 tools_4.6.1       evaluate_1.0.5    yaml_2.3.12      
+#> [17] otel_0.2.0        rlang_1.3.0       fs_2.1.0
 
 ## Maximum number of available threads
 stdThreadMax()
-#> [1] 8
+#> [1] 10
 ```
 
 #### Most Wanted 1983
 
-```r
+``` r
 mostWanted1983 <- as.bigz(div.bigz(sub.bigz(pow.bigz(10, 71), 1), 9))
-quadraticSieve(mostWanted1983, showStats = TRUE, nThreads = 8)
+quadraticSieve(mostWanted1983, showStats = TRUE, nThreads = 10)
 #> 
 #> Summary Statistics for Factoring:
 #>     11111111111111111111111111111111111111111111111111111111111111111111111
 #> 
 #> |      MPQS Time     | Complete | Polynomials |   Smooths  |  Partials  |
 #> |--------------------|----------|-------------|------------|------------|
-#> |      10s 940ms     |   100%   |    16183    |    4089    |    4345    |
+#> |      5s 834ms      |   100%   |    16183    |    4089    |    4345    |
 #> 
 #> |  Mat Algebra Time  |    Mat Dimension   |
 #> |--------------------|--------------------|
-#> |      2s 107ms      |     8301 x 8434    |
+#> |        812ms       |     8301 x 8434    |
 #> 
 #> |     Total Time     |
 #> |--------------------|
-#> |      13s 173ms     |
-#> 
+#> |      6s 717ms      |
 #> Big Integer ('bigz') object of length 2:
 #> [1] 241573142393627673576957439049           
 #> [2] 45994811347886846310221728895223034301839
@@ -170,114 +173,110 @@ quadraticSieve(mostWanted1983, showStats = TRUE, nThreads = 8)
 
 #### RSA-79
 
-```r
+``` r
 rsa79 <- as.bigz("7293469445285646172092483905177589838606665884410340391954917800303813280275279")
-quadraticSieve(rsa79, showStats = TRUE, nThreads = 8)
+quadraticSieve(rsa79, showStats = TRUE, nThreads = 10)
 #> 
 #> Summary Statistics for Factoring:
 #>     7293469445285646172092483905177589838606665884410340391954917800303813280275279
 #> 
 #> |      MPQS Time     | Complete | Polynomials |   Smooths  |  Partials  |
 #> |--------------------|----------|-------------|------------|------------|
-#> |     1m 35s 89ms    |   100%   |    91221    |    5651    |    7096    |
+#> |      52s 257ms     |   100%   |    91221    |    5651    |    7096    |
 #> 
 #> |  Mat Algebra Time  |    Mat Dimension   |
 #> |--------------------|--------------------|
-#> |      5s 175ms      |    12625 x 12747   |
+#> |      2s 236ms      |    12625 x 12747   |
 #> 
 #> |     Total Time     |
 #> |--------------------|
-#> |    1m 40s 558ms    |
-#> 
+#> |      54s 749ms     |
 #> Big Integer ('bigz') object of length 2:
 #> [1] 848184382919488993608481009313734808977 
 #> [2] 8598919753958678882400042972133646037727
 ```
 
-### Random 300-bit Semiprime
+#### Random 300-bit Semiprime
 
-```r
+``` r
 semi_prime_300_bit <- prod(nextprime(urand.bigz(nb = 2, size = 150, seed = 42)))
-#> Seed default initialisation
 #> Seed initialisation
 
 nchar(as.character(semi_prime_300_bit))
 #> [1] 91
 
-quadraticSieve(semi_prime_300_bit, showStats=TRUE, nThreads=8)
-#> 
-#> Summary Statistics for Factoring:
-#>     1598678911004402782180963020655649301157676037614983547537229086778878619660017752047003277
-#> 
-#> |      MPQS Time     | Complete | Polynomials |   Smooths  |  Partials  |
-#> |--------------------|----------|-------------|------------|------------|
-#> |   1h 3m 4s 604ms   |   100%   |   2447868   |    6835    |    12143   |
-#> 
-#> |  Mat Algebra Time  |    Mat Dimension   |
-#> |--------------------|--------------------|
-#> |      13s 202ms     |    18892 x 18978   |
-#> 
-#> |     Total Time     |
-#> |--------------------|
-#> |   1h 3m 18s 733ms  |
-#> 
-#> Big Integer ('bigz') object of length 2:
-#> [1] 1262920060924323380524693068285713630353017593
-#> [2] 1265859146963220756974764147023611562195937589
+quadraticSieve(semi_prime_300_bit, showStats = TRUE, nThreads = 10)
+
+Summary Statistics for Factoring:
+    1598678911004402782180963020655649301157676037614983547537229086778878619660017752047003277
+
+|      MPQS Time     | Complete | Polynomials |   Smooths  |  Partials  |
+|--------------------|----------|-------------|------------|------------|
+|    39m 29s 116ms   |   100%   |   2447868   |    6835    |    12143   |
+
+|  Mat Algebra Time  |    Mat Dimension   |
+|--------------------|--------------------|
+|      6s 799ms      |    18892 x 18978   |
+
+|     Total Time     |
+|--------------------|
+|    39m 37s 64ms    |
+
+Big Integer ('bigz') object of length 2:
+[1] 1262920060924323380524693068285713630353017593
+[2] 1265859146963220756974764147023611562195937589
 ```
 
 #### RSA-99
 
-```r
+``` r
 rsa99 <- "256724393281137036243618548169692747168133997830674574560564321074494892576105743931776484232708881"
- 
-quadraticSieve(rsa99, showStats=TRUE, nThreads=8)
-#> 
-#> Summary Statistics for Factoring:
-#>     256724393281137036243618548169692747168133997830674574560564321074494892576105743931776484232708881
-#> 
-#> |      MPQS Time     | Complete | Polynomials |   Smooths  |  Partials  |
-#> |--------------------|----------|-------------|------------|------------|
-#> |  4h 41m 28s 410ms  |   100%   |   7351308   |    9203    |    15846   |
-#> 
-#> |  Mat Algebra Time  |    Mat Dimension   |
-#> |--------------------|--------------------|
-#> |      31s 359ms     |    24929 x 25049   |
-#> 
-#> |     Total Time     |
-#> |--------------------|
-#> |   4h 42m 1s 55ms   |
-#> 
-#> Big Integer ('bigz') object of length 2:
-#> [1] 4868376167980921239824329271069101142472222111193 
-#> [2] 52733064254484107837300974402288603361507691060217
+quadraticSieve(rsa99, showStats = TRUE, nThreads = 10)
+
+Summary Statistics for Factoring:
+    256724393281137036243618548169692747168133997830674574560564321074494892576105743931776484232708881
+
+|      MPQS Time     | Complete | Polynomials |   Smooths  |  Partials  |
+|--------------------|----------|-------------|------------|------------|
+|  2h 32m 51s 786ms  |   100%   |   7351308   |    9203    |    15846   |
+
+|  Mat Algebra Time  |    Mat Dimension   |
+|--------------------|--------------------|
+|      14s 992ms     |    24929 x 25049   |
+
+|     Total Time     |
+|--------------------|
+|   2h 33m 7s 820ms  |
+
+Big Integer ('bigz') object of length 2:
+[1] 4868376167980921239824329271069101142472222111193 
+[2] 52733064254484107837300974402288603361507691060217
 ```
 
 #### RSA-100
 
-```r
+``` r
 rsa100 <- "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139"
+quadraticSieve(rsa100, showStats = TRUE, nThreads = 10)
 
-quadraticSieve(rsa100, showStats = TRUE, nThreads = 8)
-#> 
-#> Summary Statistics for Factoring:
-#>     1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139
-#> 
-#> |      MPQS Time     | Complete | Polynomials |   Smooths  |  Partials  |
-#> |--------------------|----------|-------------|------------|------------|
-#> |   9h 43m 9s 13ms   |   100%   |   14999534  |    9230    |    16665   |
-#> 
-#> |  Mat Algebra Time  |    Mat Dimension   |
-#> |--------------------|--------------------|
-#> |      34s 414ms     |    25799 x 25895   |
-#> 
-#> |     Total Time     |
-#> |--------------------|
-#> |  9h 43m 45s 242ms  |
-#> 
-#> Big Integer ('bigz') object of length 2:
-#> [1] 37975227936943673922808872755445627854565536638199
-#> [2] 40094690950920881030683735292761468389214899724061
+Summary Statistics for Factoring:
+    1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139
+
+|      MPQS Time     | Complete | Polynomials |   Smooths  |  Partials  |
+|--------------------|----------|-------------|------------|------------|
+|  5h 12m 27s 215ms  |   100%   |   14999534  |    9230    |    16665   |
+
+|  Mat Algebra Time  |    Mat Dimension   |
+|--------------------|--------------------|
+|      17s 634ms     |    25799 x 25895   |
+
+|     Total Time     |
+|--------------------|
+|  5h 12m 46s 184ms  |
+
+Big Integer ('bigz') object of length 2:
+[1] 37975227936943673922808872755445627854565536638199
+[2] 40094690950920881030683735292761468389214899724061
 ```
 
 ## **`primeFactorizeBig`**
@@ -288,51 +287,48 @@ It is optimized for factoring big and small numbers by dynamically using differe
 
 For example, using the defaults on `mostWanted1983` above only adds a few seconds.
 
-```r
-primeFactorizeBig(mostWanted1983, showStats = TRUE, nThreads = 8)
+``` r
+primeFactorizeBig(mostWanted1983, showStats = TRUE, nThreads = 10)
 #> 
 #> Summary Statistics for Factoring:
 #>     11111111111111111111111111111111111111111111111111111111111111111111111
 #> 
 #> |  Pollard Rho Time  |
 #> |--------------------|
-#> |        90ms        |
+#> |        78ms        |
 #> 
 #> |  Lenstra ECM Time  |  Number of Curves  |
 #> |--------------------|--------------------|
-#> |      2s 129ms      |        4181        |
+#> |      1s 431ms      |        4181        |
 #> 
 #> |      MPQS Time     | Complete | Polynomials |   Smooths  |  Partials  |
 #> |--------------------|----------|-------------|------------|------------|
-#> |      10s 637ms     |   100%   |    16183    |    4089    |    4345    |
+#> |      6s 273ms      |   100%   |    16183    |    4089    |    4345    |
 #> 
 #> |  Mat Algebra Time  |    Mat Dimension   |
 #> |--------------------|--------------------|
-#> |       2s 73ms      |     8301 x 8434    |
+#> |        813ms       |     8301 x 8434    |
 #> 
 #> |     Total Time     |
 #> |--------------------|
-#> |       15s 7ms      |
-#> 
+#> |      8s 645ms      |
 #> Big Integer ('bigz') object of length 2:
 #> [1] 241573142393627673576957439049           
 #> [2] 45994811347886846310221728895223034301839
 ```
-
 
 ### The Lentra’s power
 
 Performing a few iterations of the Pollard’s rho algorithm followed by the quadratic sieve can prove to be a terrible solution when the input size is incredibly large. More than likely, your constrained Pollard’s rho algorithm won’t find any prime factors, and eventually will pass an enormous composite number to the quadratic sieve. The quadratic sieve isn’t optimized for finding *smallish* factors in large composites. It will treat the input similarly to a semiprime of the same size. For example, the number `ecmExpo1` below is 428 digits and if passed to the quadratic sieve algorithm, it could take years to factor as not even the most sophisticated semiprime algorithms can easily factor numbers of this size (See <https://en.wikipedia.org/wiki/RSA_Factoring_Challenge>). However, with the ECM, this is light work.
 
 ``` r
-ecmExpo1 <- pow.bigz(prod(nextprime(urand.bigz(10, 47, 13))), 3) *
-            nextprime(urand.bigz(1, 47, 123))
+ecmExpo1 <- pow.bigz(prod(nextprime(urand.bigz(10, 47, 13))), 3) * nextprime(urand.bigz(1, 47, 123))
 #> Seed initialisation
 #> Seed initialisation
 
-system.time(primeFactorizeBig(ecmExpo1, skipPolRho = TRUE, nThreads = 8))
+system.time(primeFactorizeBig(ecmExpo1, skipPolRho = TRUE, nThreads = 10))
 #>    user  system elapsed 
-#>  10.768   0.024   2.840
+#>   8.622   0.022   2.285
 
 ecmExpo2 <- pow.bigz(prod(nextprime(urand.bigz(10, 40, 42))), 3) *
             pow.bigz(prod(nextprime(urand.bigz(10, 45, 42))), 5) *
@@ -343,30 +339,30 @@ ecmExpo2 <- pow.bigz(prod(nextprime(urand.bigz(10, 40, 42))), 3) *
 #> Seed initialisation
 #> Seed initialisation
 
-ecm2 <- primeFactorizeBig(ecmExpo2, nThreads = 8, showStats = TRUE)
+ecm2 <- primeFactorizeBig(ecmExpo2, nThreads = 10, showStats = TRUE)
 #> 
 #> Summary Statistics for Factoring:
 #>     215590243996472403826986190959172968924582673399860040722565967228161406366421528160220759715319487748182459438846599849086479492406371823155743767776724831907786824847947911279318978691074995051134928403920242678621702805852530836549215396392496547012632510254095452820560897056877208839289455859596425985161415486708317667524364034985007498553043810662487802224636724842739870398138687583364019516727138808818929150447675931521160760469848585726320428719422689614460288917155690252498420348768667307236940996727406088066077174182630522224530495122361513443818343671556622023320404680434511134662288782134897895034832405624062328931996299632052035105693354967480119521413889950571647670948619957219258020882926218179673783234886719528724327466781424377562596208305773866403070803284721517038640418360492984835882655310830736014378303508492181368455405610072971016964625940147583833553074577246736323251622391837090678894432642161330574148459946482734705537584444739753686240736188950594612747228733363204312823260997792251300802876878725604381077823
 #> 
 #> |  Pollard Rho Time  |
 #> |--------------------|
-#> |      13s 163ms     |
+#> |      10s 20ms      |
 #> 
 #> |  Lenstra ECM Time  |  Number of Curves  |
 #> |--------------------|--------------------|
-#> |      15s 256ms     |        24565       |
+#> |      12s 59ms      |        24565       |
 #> 
 #> |      MPQS Time     | Complete | Polynomials |   Smooths  |  Partials  |
 #> |--------------------|----------|-------------|------------|------------|
-#> |        419ms       |   100%   |     1482    |    1013    |    1450    |
+#> |        222ms       |   100%   |     1482    |    1013    |    1450    |
 #> 
 #> |  Mat Algebra Time  |    Mat Dimension   |
 #> |--------------------|--------------------|
-#> |        60ms        |     2425 x 2463    |
+#> |        28ms        |     2425 x 2463    |
 #> 
 #> |     Total Time     |
 #> |--------------------|
-#> |      28s 648ms     |
+#> |      22s 337ms     |
 
 head(ecm2)
 #> Big Integer ('bigz') object of length 6:
@@ -391,9 +387,7 @@ If you want to interrupt a command which will take a long time, hit Ctrl + c, or
 ## User hits Ctrl + c
 ## system.time(quadraticSieve(prod(nextprime(urand.bigz(2, 100, 42)))))
 ## Seed initialisation
-## Error in PrimeFactorization(n, FALSE, showStats, TRUE, TRUE, nThreads,  :
-##   C++ call interrupted by the user.
-## Timing stopped at: 2.164 0.039 2.167
+## Timing stopped at: 1.029 0.004 1.033
 ```
 
 ## Complete Factorization with **`divisorsBig`**
@@ -439,7 +433,7 @@ It is very efficient as well. It is equipped with a modified merge sort algorith
 hugeNumber <- pow.bigz(2, 100) * pow.bigz(3, 100) * pow.bigz(5, 100)
 system.time(overOneMillion <- divisorsBig(hugeNumber))
 #>    user  system elapsed 
-#>   0.117   0.008   0.126
+#>   0.115   0.006   0.121
 
 length(overOneMillion)
 #> [1] 1030301

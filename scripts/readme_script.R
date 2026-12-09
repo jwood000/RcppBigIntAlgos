@@ -3,7 +3,7 @@ reprex::reprex({
     #' [![R build status](<https://github.com/jwood000/RcppBigIntAlgos/workflows/R-CMD-check/badge.svg>)](<https://github.com/jwood000/RcppBigIntAlgos/actions>)
     #' ![](http://cranlogs.r-pkg.org/badges/RcppBigIntAlgos?color=orange)
     #' ![](http://cranlogs.r-pkg.org/badges/grand-total/RcppBigIntAlgos?color=brightgreen)
-    #' [![Dependencies](https://tinyverse.netlify.com/badge/RcppBigIntAlgos)](https://cran.r-project.org/package=RcppBigIntAlgos)
+    #' [![Dependencies](https://tinyverse.netlify.app/badge/RcppBigIntAlgos)](https://cran.r-project.org/package=RcppBigIntAlgos)
     #' [![Coverage status](<https://codecov.io/github/jwood000/RcppBigIntAlgos/branch/main/graph/badge.svg?token=LMO4DH4OtN>)](<https://app.codecov.io/github/jwood000/RcppBigIntAlgos>)
     #' [![Codacy Badge](<https://app.codacy.com/project/badge/Grade/3be4c3c9e3554125b8cc0e13decaf95c>)](<https://app.codacy.com/gh/jwood000/RcppBigIntAlgos/dashboard?utm_source=github.com&utm_medium=referral&utm_content=jwood000/RcppBigIntAlgos&utm_campaign=Badge_Grade>)
     #'
@@ -46,11 +46,11 @@ reprex::reprex({
 
     ## Using factorize from gmp package which implements pollard's rho algorithm
     ##**************gmp::factorize*********************
-    # system.time(print(factorize(semiPrime120bits)))
-    #
-    # system.time(print(factorize(semiPrime130bits)))
-    #
-    # system.time(print(factorize(semiPrime140bits)))
+    system.time(print(factorize(semiPrime120bits)))
+
+    system.time(print(factorize(semiPrime130bits)))
+
+    system.time(print(factorize(semiPrime140bits)))
 
     ##**************quadraticSieve*********************
     ## quadraticSieve is much faster and scales better
@@ -87,28 +87,38 @@ reprex::reprex({
     #'
 
     mostWanted1983 <- as.bigz(div.bigz(sub.bigz(pow.bigz(10, 71), 1), 9))
-    quadraticSieve(mostWanted1983, showStats = TRUE, nThreads = 8)
+    quadraticSieve(mostWanted1983, showStats = TRUE, nThreads = 10)
 
     #'
     #' #### RSA-79
     #'
 
     rsa79 <- as.bigz("7293469445285646172092483905177589838606665884410340391954917800303813280275279")
-    quadraticSieve(rsa79, showStats = TRUE, nThreads = 8)
+    quadraticSieve(rsa79, showStats = TRUE, nThreads = 10)
+
+    #'
+    #' #### Random 300-bit Semiprime
+    #'
+
+    semi_prime_300_bit <- prod(nextprime(urand.bigz(nb = 2, size = 150, seed = 42)))
+
+    nchar(as.character(semi_prime_300_bit))
+
+    # quadraticSieve(semi_prime_300_bit, showStats = TRUE, nThreads = 10)
 
     #'
     #' #### RSA-99
     #'
 
     # rsa99 <- "256724393281137036243618548169692747168133997830674574560564321074494892576105743931776484232708881"
-    # quadraticSieve(rsa99, showStats = TRUE, nThreads = 8)
+    # quadraticSieve(rsa99, showStats = TRUE, nThreads = 10)
 
     #'
     #' #### RSA-100
     #'
 
     # rsa100 <- "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139"
-    # quadraticSieve(rsa100, showStats = TRUE, nThreads = 8)
+    # quadraticSieve(rsa100, showStats = TRUE, nThreads = 10)
 
     #'
     #' ## **`primeFactorizeBig`**
@@ -120,7 +130,7 @@ reprex::reprex({
     #' For example, using the defaults on `mostWanted1983` above only adds a few seconds.
     #'
 
-    primeFactorizeBig(mostWanted1983, showStats = TRUE, nThreads = 8)
+    primeFactorizeBig(mostWanted1983, showStats = TRUE, nThreads = 10)
 
     #'
     #' ### The Lentra's power
@@ -130,11 +140,11 @@ reprex::reprex({
 
     ecmExpo1 <- pow.bigz(prod(nextprime(urand.bigz(10, 47, 13))), 3) * nextprime(urand.bigz(1, 47, 123))
 
-    system.time(primeFactorizeBig(ecmExpo1, skipPolRho = TRUE, nThreads = 8))
+    system.time(primeFactorizeBig(ecmExpo1, skipPolRho = TRUE, nThreads = 10))
 
     ecmExpo2 <- pow.bigz(prod(nextprime(urand.bigz(10, 40, 42))), 3) * pow.bigz(prod(nextprime(urand.bigz(10, 45, 42))), 5) * nextprime(urand.bigz(1, 80, 123)) * nextprime(urand.bigz(1, 90, 123))
 
-    ecm2 <- primeFactorizeBig(ecmExpo2, nThreads = 8, showStats = TRUE)
+    ecm2 <- primeFactorizeBig(ecmExpo2, nThreads = 10, showStats = TRUE)
 
     head(ecm2)
 
