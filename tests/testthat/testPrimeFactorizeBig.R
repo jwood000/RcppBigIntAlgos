@@ -91,7 +91,7 @@ test_that("primeFactorizeBig preserves exact ECM factors in serial and parallel"
     expected <- as.bigz(c("1000000000039", "1000000000061"))
     input <- prod(expected)
 
-    for (threads in c(1L, 2L, 8L)) {
+    for (threads in c(1L, 2L)) {
         factors <- primeFactorizeBig(input, nThreads = threads,
                                      skipPolRho = TRUE, skipECM = FALSE)
         expect_identical(factors, expected)

@@ -1,7 +1,7 @@
 \name{NEWS}
 \title{News for Package \pkg{RcppBigIntAlgos}}
 
-\section{Changes in RcppBigIntAlgos version 1.1.1 (unreleased)}{
+\section{Changes in RcppBigIntAlgos version 1.1.1}{
     \subsection{Bug Fixes}{
         \itemize{
             \item Fixed ECM curve-parameter overflow on platforms with 32-bit
