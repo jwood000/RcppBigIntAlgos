@@ -6,7 +6,8 @@
         \itemize{
             \item Fixed compilation failures on Linux with Clang 23 by explicitly
             including \code{<functional>} wherever \code{std::ref},
-            \code{std::cref}, or \code{std::greater} is used.
+            \code{std::cref}, or \code{std::greater} is used
+            (\href{https://github.com/jwood000/RcppBigIntAlgos/pull/32}{PR #32}).
         }
     }
     \subsection{Other}{

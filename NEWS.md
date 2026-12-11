@@ -2,7 +2,7 @@
 
 ## Bug Fixes
 
-* Fixed compilation failures on Linux with Clang 23 by explicitly including `<functional>` wherever `std::ref`, `std::cref`, or `std::greater` is used.
+* Fixed compilation failures on Linux with Clang 23 by explicitly including `<functional>` wherever `std::ref`, `std::cref`, or `std::greater` is used ([PR #32](https://github.com/jwood000/RcppBigIntAlgos/pull/32)).
 
 ## Other
 
