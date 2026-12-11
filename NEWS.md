@@ -1,3 +1,9 @@
+# RcppBigIntAlgos 1.1.2
+
+## Bug Fixes
+
+* Fixed compilation failures on Linux with Clang 23 by explicitly including `<functional>` wherever `std::ref`, `std::cref`, or `std::greater` is used.
+
 # RcppBigIntAlgos 1.1.1
 
 ## Bug Fixes

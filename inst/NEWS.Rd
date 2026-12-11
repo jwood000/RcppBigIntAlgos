@@ -1,7 +1,17 @@
 \name{NEWS}
 \title{News for Package \pkg{RcppBigIntAlgos}}
 
-\section{Changes in RcppBigIntAlgos version 1.1.1}{
+\section{Changes in RcppBigIntAlgos version 1.1.2}{
+    \subsection{Bug Fixes}{
+        \itemize{
+            \item Fixed compilation failures on Linux with Clang 23 by explicitly
+            including \code{<functional>} wherever \code{std::ref},
+            \code{std::cref}, or \code{std::greater} is used.
+        }
+    }
+}
+
+\section{Changes in RcppBigIntAlgos version 1.1.1 (2026-12-10)}{
     \subsection{Bug Fixes}{
         \itemize{
             \item Fixed ECM curve-parameter overflow on platforms with 32-bit
