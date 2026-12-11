@@ -9,6 +9,12 @@
             \code{std::cref}, or \code{std::greater} is used.
         }
     }
+    \subsection{Other}{
+        \itemize{
+            \item Added Linux CI checks with R-devel, Clang 23, and libc++ to catch
+            missing standard-library headers.
+        }
+    }
 }
 
 \section{Changes in RcppBigIntAlgos version 1.1.1 (2026-12-10)}{
