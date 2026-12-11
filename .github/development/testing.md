@@ -35,6 +35,23 @@ Environment: macOS arm64, Apple clang 17, R 4.6.1. Repository-index
 access messages occurred during check. This evidence does not replace the
 [hosted platform checks](../workflows/R-CMD-check.yml), especially Windows.
 
+## Release 1.1.2 validation (December 10, 2026)
+
+A fresh source archive of `0336f1fc1e90e49c5c9fa874bb341840d6556824` plus
+the explicit `<functional>` includes, 1.1.2 metadata/native-version bump, and
+NEWS updates installed successfully into a separate temporary library.
+The full suite passed **799 testthat expectations**, with no failures, errors,
+warnings, or skips. The loaded package and compiled library both reported
+1.1.2; installed NEWS, citation, and rendered BibTeX were checked.
+
+`R CMD check --as-cran` completed with **0 errors, 0 warnings, and 3 NOTEs**
+on macOS arm64 with Apple clang 17 and R 4.6.1. The notes concerned unavailable
+remote time verification, outdated HTML Tidy/missing V8 for HTML validation,
+and an `xcrun_db` temporary cache. The PDF manual passed. Remote incoming
+checks were disabled with `_R_CHECK_CRAN_INCOMING_REMOTE_=false`, and package
+repository indexes were inaccessible. Hosted CI and the reported Linux
+Clang 23 environment were not verified in this run.
+
 ## Eight-thread RSA79 comparison
 
 The [RSA79 input](DEFERRED_ISSUES.md#open-siqs-duplicate-relations) was fully

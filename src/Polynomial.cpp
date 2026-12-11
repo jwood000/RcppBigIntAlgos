@@ -2,6 +2,7 @@
 #include "SolutionSearch.h"
 #include "Polynomial.h"
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <thread>
 #include <memory>

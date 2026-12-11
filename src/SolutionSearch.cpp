@@ -2,6 +2,7 @@
 #include "SolutionSearch.h"
 #include "StatsUtils.h"
 #include <cstdint>
+#include <functional>
 #include <random>
 #include <stdexcept>
 #include <thread>

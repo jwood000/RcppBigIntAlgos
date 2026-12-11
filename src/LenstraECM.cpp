@@ -4,6 +4,7 @@
 #include <string>
 #include <cmath>
 #include <algorithm>
+#include <functional>
 
 constexpr std::size_t maxIterPerThrd = 70;
 constexpr std::size_t minIterPerThrd = 10;
